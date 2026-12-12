@@ -62,7 +62,6 @@
     "mcp"
   ],
   "license": "MIT",
-  "pnpm": { "onlyBuiltDependencies": ["esbuild"] },
   "author": "WilShi",
   "repository": {
     "type": "git",

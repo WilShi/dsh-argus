@@ -7,7 +7,7 @@ Prepared submission payloads and their status. See the root README for what the 
 | GitHub topic dsh-plugin (auto-indexes: whoishuhu/dsh-plugin-index, chainCAI/dsh-plugins-store) | repo topics | done — daily crawlers pick it up |
 | imsai-sh/awesome-deepseek-harness-plugins (1024Store, auto-merge fast path) | catalog entry wilshi--dsh-argus.json | PR #1217 submitted |
 | awesome-dsh-plugin/awesome-dsh-plugin (human review) | awesome-dsh-plugin.yml | **wait: repo must be >= 1 day old (CI-enforced)**; submit after 2026-12-14 ~01:50 +08 by copying the yml to data/plugins/ (filename per their slug rule) in a one-file PR |
-| dshplugin/dsh-plugin-hub (dsh-plugin.org, issue form + human review) | dsh-plugin-hub-issue.md | issue submitted; README carries the listing declaration link |
+| dshplugin/dsh-plugin-hub (dsh-plugin.org, issue form + human review) | dsh-plugin-hub-issue.md | issue #1099 submitted; README carries the listing declaration link |
 | bruc3van/awesome-dsh-plugin-pro (self-showcase) | — | not eligible yet: CI requires star > 10 |
 | npm registry | package ready (prebuilt lib in files) | maintainer npm login required, then: npm publish |
 | Self-published index | ../index.json | live at raw.githubusercontent.com (Discover source) |
