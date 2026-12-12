@@ -1,0 +1,123 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { Context, Service } from '@deepseek-ai/cordis'
+import * as argus from '../src/host/index.ts'
+
+class ToolsStub extends Service {
+  defs: any[] = []
+  constructor(ctx: Context) { super(ctx, 'tools') }
+  register(def: any) { this.defs.push(def); return () => {} }
+}
+class McpStub extends Service {
+  registrations: any[] = []
+  constructor(ctx: Context) { super(ctx, 'mcpManager') }
+  register(name: string, entry: any) { this.registrations.push({ name, entry }); return () => {} }
+}
+class WebStub extends Service {
+  routes: any[] = []
+  constructor(ctx: Context) { super(ctx, 'webServer') }
+  register(route: any) { this.routes.push(route); return () => {} }
+}
+
+function fakeReq(method: string, url: string, body?: unknown, remote = '127.0.0.1'): any {
+  const chunks = body === undefined ? [] : [Buffer.from(JSON.stringify(body))]
+  return {
+    method, url, socket: { remoteAddress: remote },
+    async *[Symbol.asyncIterator]() { for (const c of chunks) yield c },
+  }
+}
+function fakeRes(): any {
+  return {
+    status: 0, headers: {} as any, body: '',
+    writeHead(s: number, h: any) { this.status = s; this.headers = h },
+    end(b: string) { this.body = b },
+  }
+}
+
+async function boot(config: any) {
+  const ctx = new Context()
+  ctx.plugin(ToolsStub)
+  ctx.plugin(McpStub)
+  ctx.plugin(WebStub)
+  // cordis 4: ctx.plugin returns a Fiber; awaiting it settles once loading finished.
+  await ctx.plugin(argus as any, config)
+  return ctx
+}
+
+async function shutdown(ctx: Context): Promise<void> {
+  await (ctx as any).fiber.dispose()
+}
+
+test('mock mode: tools, route, status, data and gated operations end-to-end', async () => {
+  const ctx = await boot({ mock: true })
+  const tools = (ctx as any).tools as ToolsStub
+  const web = (ctx as any).webServer as WebStub
+  const mcp = (ctx as any).mcpManager as McpStub
+  assert.deepEqual(tools.defs.map(d => d.name).sort(), ['argus_operate', 'argus_setup', 'argus_status'])
+  assert.equal(web.routes.length, 1)
+  assert.equal(web.routes[0].path, '/argus-plugin')
+  assert.equal(mcp.registrations.length, 0) // mock mode never registers the real server
+
+  const handler = web.routes[0].handler
+  const call = async (method: string, url: string, body?: unknown, remote?: string) => {
+    const res = fakeRes()
+    await handler(fakeReq(method, url, body, remote), res)
+    return { status: res.status, value: JSON.parse(res.body || '{}') }
+  }
+
+  const status = await call('GET', '/argus-plugin/api/status')
+  assert.equal(status.status, 200)
+  assert.equal(status.value.mock, true)
+  assert.equal(status.value.engine.state, 'ok')
+  assert.equal(status.value.operationsAvailable, true)
+  assert.ok(status.value.installed.path.endsWith('argus.exe'))
+
+  const ov = await call('GET', '/argus-plugin/api/overview')
+  assert.equal(ov.status, 200)
+  assert.equal(typeof ov.value.cpu.usagePercent, 'number')
+
+  const procs = await call('GET', '/argus-plugin/api/processes?sort=memory&limit=3')
+  assert.equal(procs.value.processes.length, 3)
+
+  const proposed = await call('POST', '/argus-plugin/api/operations/propose', { op: 'kill', pid: 2412 })
+  assert.equal(proposed.status, 200)
+  assert.ok(proposed.value.nonce)
+  assert.ok(proposed.value.summary.includes('chrome.exe'))
+
+  const confirmed = await call('POST', '/argus-plugin/api/operations/confirm', { nonce: proposed.value.nonce })
+  assert.equal(confirmed.status, 200)
+  assert.equal(confirmed.value.ok, true)
+  assert.equal(confirmed.value.simulated, true)
+
+  const reused = await call('POST', '/argus-plugin/api/operations/confirm', { nonce: proposed.value.nonce })
+  assert.equal(reused.status, 400)
+
+  const badOp = await call('POST', '/argus-plugin/api/operations/propose', { op: 'format-disk' })
+  assert.equal(badOp.status, 400)
+
+  const foreign = await call('GET', '/argus-plugin/api/status', undefined, '10.0.0.5')
+  assert.equal(foreign.status, 403)
+
+  // agent tool executes through the same service
+  const statusTool = tools.defs.find(d => d.name === 'argus_status')
+  const toolStatus = await statusTool.execute({}, { signal: AbortSignal.timeout(10000) })
+  assert.equal((toolStatus as any).engine.state, 'ok')
+
+  await shutdown(ctx)
+})
+
+test('non-Windows without mock: unsupported engine, no MCP registration, tools still present', async () => {
+  const ctx = await boot({})
+  const web = (ctx as any).webServer as WebStub
+  const mcp = (ctx as any).mcpManager as McpStub
+  const handler = web.routes[0].handler
+  const res = fakeRes()
+  await handler(fakeReq('GET', '/argus-plugin/api/status'), res)
+  const status = JSON.parse(res.body)
+  if (process.platform !== 'win32') {
+    assert.equal(status.engine.state, 'unsupported')
+    assert.equal(mcp.registrations.length, 0)
+    assert.equal(status.mcp.reason, 'windows-only')
+  }
+  await shutdown(ctx)
+})

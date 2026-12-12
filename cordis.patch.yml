@@ -1,0 +1,15 @@
+# Argus for DSH — bundle layer.
+# Inserts the dual-face plugin row: the Host face manages Argus (detect/install/
+# launch), registers the official Argus MCP server for the agent, serves the
+# panel API, and exposes gated operations. The Client face (dsh.client) renders
+# the Argus tab in the right sidebar.
+- insert:
+    - id: argus
+      name: dsh-argus
+      config:
+        # Explicit path to argus.exe (portable copy). Empty = auto-detect.
+        argusPath: ''
+        # Launch Argus into the tray when the plugin activates (Windows only).
+        autoLaunch: true
+        # Developer mode: simulated engine + mock MCP. Never enable in production.
+        mock: false

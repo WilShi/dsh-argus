@@ -1,0 +1,91 @@
+# Argus for DSH (dsh-argus)
+
+Bring **[Argus](https://github.com/Ray-lea/Argus)** — the Rust-built Windows task manager — into **[DeepSeek Harness](https://www.deepseek.com/en/harness)**: a live system panel inside the DSH sidebar, agent diagnostics over the official Argus MCP protocol, and confirmation-gated operations.
+
+> Status: **Stage 1 (companion integration)**. The panel and agent talk to the *real* Argus engine through its documented, read-only MCP bridge; write operations run through an allowlisted, confirmation-gated executor. Stage 2 (forked headless engine + full in-DSH replica UI) is planned in [ROADMAP.md](ROADMAP.md).
+
+## What you get
+
+- **Argus tab in the DSH right sidebar** (Windows): engine status, one-click install/launch, live overview (CPU / memory / disk / network / GPU, temperatures, power, suspected leaks), CPU trend sparkline, process table with sort/filter/details, 24 h high-usage events and history process ranking, services and startup items.
+- **Agent tools**: `argus_status`, `argus_setup` (install / launch / guide), `argus_operate` (gated), plus the **10 official Argus MCP tools** registered as `mcp__argus__*` (overview, processes, process details, history metrics/series/events/processes/moment, services, startup).
+- **Operations with a safety chain**: panel actions are two-step (propose → confirm dialog → single-use nonce); agent actions pass DSH's own approval policy first. Allowlist: end process, set priority class (no RealTime), reveal in Explorer, open the Argus window.
+- **Guided setup**: detects installed/portable Argus, downloads the official release with **SHA256 verification** (portable default, no admin), launches into the tray (`--hidden`), and maps every documented bridge refusal to actionable guidance (including the one-time *Settings → AI access → Allow AI client access* toggle that only the user can enable in Argus).
+
+## Requirements
+
+- Windows 10 22H2 (19045)+ or Windows 11, x64 or ARM64 (the bundle declares `platforms: ["win32"]`; other platforms show it as unsupported).
+- DSH desktop/web ≥ 0.2 (tested against 0.2.2-rc.5).
+- Argus v0.8.0+ — installed automatically on request, or point `argusPath` at an existing copy.
+- Argus must be **running** (tray is fine) with **AI access enabled** for data queries.
+
+## Install
+
+```sh
+# npm (once published)
+dsh plugin add dsh-argus
+
+# or git (pin the commit)
+dsh plugin add github:WilShi/dsh-argus#<commit>
+```
+
+Or browse it in DSH: enable **Custom plugin indexes**, then add this index source in **Plugins → Discover**:
+
+```
+https://raw.githubusercontent.com/WilShi/dsh-argus/main/market/index.json
+```
+
+## Configuration (profile patch / plugin row)
+
+| Key | Default | Meaning |
+|---|---|---|
+| `argusPath` | `''` | Explicit path to `argus.exe` (portable). Empty = auto-detect (managed portable dir, Program Files, per-user Programs). |
+| `autoLaunch` | `true` | Launch Argus into the tray when the plugin activates. |
+| `mock` | `false` | Developer mode: simulated engine + mock MCP server. Never enable in production. |
+
+## How it works
+
+```
+DSH GUI ── Argus tab (client face, React)
+              │ same-origin loopback JSON API (/argus-plugin, auth required)
+DSH Host ── dsh-argus host face
+              ├─ PanelBridge: persistent stdio MCP client → argus.exe --mcp → named pipe → running Argus
+              ├─ ctx.mcpManager.register('argus') → agent tools mcp__argus__*
+              ├─ Installer: official GitHub Release + SHA256SUMS verification
+              └─ Operations: allowlisted PowerShell/explorer commands, nonce-gated
+```
+
+The MCP bridge is spawned by the Host **outside** the bash sandbox: Argus's pipe only answers the same Windows user, non-sandboxed, medium-integrity-or-above processes (DSH's Windows bash sandbox uses a low-integrity token and would be refused — this is why the plugin registers MCP instead of shelling out).
+
+## Security & privacy
+
+- Panel API: loopback-only, registered with the web server's authenticated route policy; operations require a single-use 60 s nonce issued after a propose step that shows the exact target (process name + PID).
+- Agent operations go through DSH's approval/permission system; the allowlist never includes registry, service deletion, or arbitrary commands.
+- Argus excludes command lines, accounts, network connections/addresses, serials/SMART details and file-lock details from AI access by design; this plugin does not bypass any of that.
+- **Data queried by the agent is sent to the model service.** Argus anonymizes user folders, but process/path names still reveal installed software. The panel shows this notice.
+- Nothing is bundled: Argus binaries are downloaded at the user's request from official GitHub Releases, checksum-verified, and remain under Argus's AGPL-3.0 license.
+
+## Development (any OS)
+
+```sh
+pnpm install
+pnpm build        # host ESM bundle + client module-loader bundle + mock server
+pnpm typecheck
+pnpm test         # unit + real-stdio bridge tests against the mock + cordis integration
+```
+
+Mock mode (`mock: true`) runs the full panel/API/tool surface against a deterministic simulated engine (`src/host/mock-argus-mcp.mjs`) that implements the documented protocol and all six refusal semantics — so development and CI work on macOS/Linux. Real-engine behavior (pipe security, actual readings, PowerShell operations) requires Windows; see ROADMAP.md for the verification plan.
+
+## Limitations (Stage 1, honest list)
+
+- Write operations are OS-level (PowerShell `Stop-Process`, `PriorityClass`, Explorer reveal), not Argus's internal command layer; service/startup **management** is read-only in the panel (use the native Argus window for those).
+- No connections/ports, file-lock or SMART detail views (Argus MCP privacy exclusions).
+- History charts are simplified sparklines; the native app remains the best experience for deep history playback (`Open Argus window` is one click away).
+- Real-engine end-to-end verification on Windows is pending (developed and protocol-verified on macOS; see ROADMAP).
+
+## Listing
+
+This plugin is listed on [DSH Plugin Hub](https://dsh-plugin.org) (dsh-plugin.org). Repository topic: `dsh-plugin`.
+
+## License
+
+MIT for this plugin (original code; protocol-level integration only — no Argus source is copied). Argus itself is AGPL-3.0 © its authors. Not affiliated with the Argus project or DeepSeek.

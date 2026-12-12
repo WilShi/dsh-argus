@@ -1,0 +1,89 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { buildOperationCommand, validatePid, validatePriority, validateRevealPath, NonceStore } from '../src/host/operations.ts'
+import { mapRefusal } from '../src/host/refusals.ts'
+import { parseSums, selectAssets } from '../src/host/install.ts'
+import { candidatePaths } from '../src/host/detect.ts'
+
+test('kill command is allowlisted and numeric-only', () => {
+  const cmd = buildOperationCommand('kill', { pid: 1234 })
+  assert.equal(cmd.file, 'powershell.exe')
+  assert.ok(cmd.args.includes('Stop-Process -Id 1234 -Force -ErrorAction Stop'))
+})
+
+test('pid validation rejects injection and non-integers', () => {
+  for (const bad of ['123; Remove-Item x', -1, 0, 1.5, NaN, 'abc', 1e12]) {
+    assert.throws(() => validatePid(bad))
+  }
+  assert.equal(validatePid('2412'), 2412)
+})
+
+test('priority classes are restricted (no RealTime)', () => {
+  assert.throws(() => validatePriority('RealTime'))
+  assert.equal(validatePriority('High'), 'High')
+  const cmd = buildOperationCommand('priority', { pid: 99, priority: 'BelowNormal' })
+  assert.ok(cmd.args.some(a => a.includes("(Get-Process -Id 99).PriorityClass = 'BelowNormal'")))
+})
+
+test('reveal path rejects quotes and control chars', () => {
+  assert.throws(() => validateRevealPath('C:\\x" & calc.exe'))
+  assert.throws(() => validateRevealPath('C:\\x\u0000y'))
+  const cmd = buildOperationCommand('reveal', { path: 'C:\\Windows\\explorer.exe' })
+  assert.equal(cmd.file, 'explorer.exe')
+  assert.deepEqual(cmd.args, ['/select,C:\\Windows\\explorer.exe'])
+})
+
+test('open-window requires an installed path', () => {
+  assert.throws(() => buildOperationCommand('open-window', {}))
+  const cmd = buildOperationCommand('open-window', { argusPath: 'C:\\Argus\\argus.exe' })
+  assert.deepEqual(cmd.args, [])
+})
+
+test('nonce store is single-use and expires', async () => {
+  const store = new NonceStore(30)
+  const p = store.propose({ op: 'kill', pid: 5, summary: 'End x' })
+  assert.ok(p.nonce)
+  await new Promise(r => setTimeout(r, 40))
+  assert.throws(() => store.confirm(p.nonce))
+  const q = store.propose({ op: 'kill', pid: 6, summary: 'End y' })
+  const entry = store.confirm(q.nonce)
+  assert.equal(entry.pid, 6)
+  assert.throws(() => store.confirm(q.nonce))
+})
+
+test('refusal strings map to stable states', () => {
+  assert.equal(mapRefusal('Argus is not running.'), 'not-running')
+  assert.equal(mapRefusal('AI access is turned off in Argus.'), 'access-off')
+  assert.equal(mapRefusal('Argus is busy answering another request.'), 'busy')
+  assert.equal(mapRefusal('Argus did not answer: it answers only programs of the same Windows user that are not sandboxed.'), 'identity')
+  assert.equal(mapRefusal('Argus answered in a form this program cannot read.'), 'version-mismatch')
+  assert.equal(mapRefusal('Argus has not taken its first sample yet.'), 'warming-up')
+  assert.equal(mapRefusal('something else'), 'unknown')
+})
+
+test('SHA256SUMS parsing handles CRLF and binary marker', () => {
+  const sums = parseSums('abc'.padEnd(64, '0') + '  Argus_0.8.0_x64.exe\r\n' + 'def'.padEnd(64, '1') + ' *Argus_0.8.0_arm64.exe\r\n')
+  assert.equal(sums.get('argus_0.8.0_x64.exe'), 'abc'.padEnd(64, '0'))
+  assert.equal(sums.get('argus_0.8.0_arm64.exe'), 'def'.padEnd(64, '1'))
+})
+
+test('asset selection picks the right channel and arch', () => {
+  const release = { assets: [
+    { name: 'Argus_0.8.0_x64.exe', browser_download_url: 'u1' },
+    { name: 'Argus_0.8.0_x64-setup.exe', browser_download_url: 'u2' },
+    { name: 'Argus_0.8.0_arm64-setup.exe', browser_download_url: 'u3' },
+    { name: 'SHA256SUMS.txt', browser_download_url: 'u4' },
+  ] }
+  assert.equal(selectAssets(release, 'x64', 'portable').asset.browser_download_url, 'u1')
+  assert.equal(selectAssets(release, 'arm64', 'installer').asset.browser_download_url, 'u3')
+  assert.throws(() => selectAssets(release, 'arm64', 'portable'))
+  assert.throws(() => selectAssets({ assets: [] }, 'x64', 'portable'))
+})
+
+test('candidate paths prefer explicit config then managed portable', () => {
+  const env = { LOCALAPPDATA: 'C:\\Users\\u\\AppData\\Local', ProgramFiles: 'C:\\Program Files' }
+  const paths = candidatePaths(env, 'D:\\tools\\argus.exe')
+  assert.equal(paths[0], 'D:\\tools\\argus.exe')
+  assert.ok(paths[1].includes('dsh-argus'))
+  assert.ok(paths.some(p => p.includes('Program Files')))
+})

@@ -1,0 +1,74 @@
+# Argus for DSH（dsh-argus）
+
+把 **[Argus](https://github.com/Ray-lea/Argus)**（Rust 编写的 Windows 任务管理器）接入 **[DeepSeek Harness](https://www.deepseek.com/en/harness)**：DSH 侧栏内的实时系统面板、基于官方 Argus MCP 协议的 Agent 诊断、带确认闸门的系统操作。
+
+> 状态：**Stage 1（伴随式深度集成）**。面板与 Agent 通过官方文档化的只读 MCP 桥接访问**真实 Argus 引擎**；写操作走白名单 + 确认闸门执行器。Stage 2（fork 无窗口引擎 + DSH 内完整复刻界面）见 [ROADMAP.md](ROADMAP.md)。
+
+## 功能
+
+- **DSH 右侧栏 Argus 标签页**（Windows）：引擎状态、一键安装/启动、实时概览（CPU/内存/磁盘/网络/GPU、温度、功耗、疑似泄漏）、CPU 趋势曲线、进程表（排序/筛选/详情）、24 小时高占用时段与历史进程排行、服务与启动项。
+- **Agent 工具**：`argus_status`、`argus_setup`（安装/启动/引导）、`argus_operate`（受审批闸门），以及注册为 `mcp__argus__*` 的 **10 个官方 Argus MCP 工具**（概览、进程、进程详情、历史指标/曲线/事件/进程/时刻、服务、启动项）。
+- **操作安全链**：面板操作两步式（提议 → 确认对话框 → 一次性 nonce）；Agent 操作先过 DSH 审批策略。白名单：结束进程、设置优先级（不含 RealTime）、在资源管理器中定位、打开 Argus 窗口。
+- **引导式安装**：检测已安装/免安装 Argus；从官方 Release 下载并 **SHA256 校验**（默认免安装、无需管理员）；`--hidden` 托盘启动；把桥接层的每种拒绝语义映射为可操作指引（包括只能由用户在 Argus 界面开启的一次性开关：设置 → AI 访问 → 允许 AI 客户端访问）。
+
+## 环境要求
+
+- Windows 10 22H2（19045）+ 或 Windows 11，x64 / ARM64（bundle 声明 `platforms: ["win32"]`，其他平台显示为不支持）。
+- DSH 桌面/网页版 ≥ 0.2（针对 0.2.2-rc.5 验证）。
+- Argus v0.8.0+（可自动安装，或用 `argusPath` 指向已有副本）。
+- 查询数据需要 Argus **正在运行**（托盘即可）且 **AI 访问已开启**。
+
+## 安装
+
+```sh
+# npm（发布后）
+dsh plugin add dsh-argus
+
+# 或 git（钉住 commit）
+dsh plugin add github:WilShi/dsh-argus#<commit>
+```
+
+或在 DSH 内浏览：启用「自定义插件索引」插件后，在 **插件 → 发现** 添加索引源：
+
+```
+https://raw.githubusercontent.com/WilShi/dsh-argus/main/market/index.json
+```
+
+## 配置
+
+| 键 | 默认 | 说明 |
+|---|---|---|
+| `argusPath` | `''` | 显式指定 `argus.exe` 路径（免安装版）。留空 = 自动检测。 |
+| `autoLaunch` | `true` | 插件激活时把 Argus 启动到托盘。 |
+| `mock` | `false` | 开发模式：模拟引擎 + mock MCP。生产环境勿开。 |
+
+## 安全与隐私
+
+- 面板 API 仅限 loopback，走 web 服务器的认证路由策略；操作需要提议步骤签发的一次性 60 秒 nonce，提议时展示确切目标（进程名 + PID）。
+- Agent 操作经过 DSH 审批/权限系统；白名单不含注册表、服务删除或任意命令。
+- Argus 的 AI 访问按设计排除命令行、账户、网络连接/地址、序列号/SMART 详情、文件占用详情；本插件不绕过任何限制。
+- **Agent 查询的数据会发送给模型服务**；Argus 已匿名化用户目录，但进程/路径名仍反映已安装软件。面板内有明示。
+- 不捆绑任何 Argus 二进制：应用户请求从官方 GitHub Releases 下载、校验 SHA256，Argus 保持其 AGPL-3.0 许可。
+
+## 开发（任意操作系统）
+
+```sh
+pnpm install && pnpm build && pnpm typecheck && pnpm test
+```
+
+mock 模式（`mock: true`）用确定性模拟引擎跑通全部面板/API/工具面，mock 服务器实现了文档化协议与全部六种拒绝语义，macOS/Linux 即可开发与 CI。真机行为（管道安全、真实读数、PowerShell 操作）需要 Windows，验证计划见 ROADMAP.md。
+
+## 限制（Stage 1，如实列出）
+
+- 写操作是 OS 级（PowerShell `Stop-Process`、`PriorityClass`、Explorer 定位），不是 Argus 内部命令层；服务/启动项的**管理**在面板中只读（请用原生 Argus 窗口）。
+- 无连接/端口、文件占用、SMART 详情视图（Argus MCP 隐私排除项）。
+- 历史图表为简化曲线；深度历史回放原生应用体验最佳（面板一键「打开 Argus 窗口」）。
+- Windows 真机端到端验证待完成（在 macOS 上开发并做了协议级验证）。
+
+## 收录声明
+
+本插件收录于 [DSH Plugin Hub](https://dsh-plugin.org)（dsh-plugin.org）。仓库 topic：`dsh-plugin`。
+
+## 许可
+
+本插件 MIT（原创代码，仅协议级集成，未复制 Argus 源码）。Argus 本身为 AGPL-3.0 © 其作者。与 Argus 项目及 DeepSeek 无隶属关系。
