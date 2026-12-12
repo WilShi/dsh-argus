@@ -1,6 +1,7 @@
 /** Loopback JSON API for the panel, registered as one prefix route on the host
- * web server. Operations are two-step (propose -> confirm) with single-use
- * nonces; every request must come from loopback. */
+ * web server. Maps panel query params to the REAL Argus MCP tool schemas
+ * (sortBy/nameContains, ISO-8601 time arguments, documented limits).
+ * Operations are two-step (propose -> confirm) with single-use nonces. */
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { OpError, type ArgusStatus } from './types.ts'
 import type { PanelBridge } from './bridge.ts'
@@ -48,11 +49,15 @@ function clampInt(raw: string | null, fallback: number, min: number, max: number
   return Math.min(max, Math.max(min, Math.trunc(n)))
 }
 
-function range(q: URLSearchParams, defaultHours: number): { from: number; to: number } {
+/** Argus history tools take ISO-8601 strings (or "now"), not epoch numbers. */
+function isoRange(q: URLSearchParams, defaultHours: number): { from: string; to: string } {
   const to = Date.now()
   const hours = clampInt(q.get('hours'), defaultHours, 1, 24 * 30)
-  return { from: to - hours * 3_600_000, to }
+  return { from: new Date(to - hours * 3_600_000).toISOString(), to: new Date(to).toISOString() }
 }
+
+const PROCESS_SORTS = ['cpu', 'memory', 'disk', 'network', 'gpu']
+const HISTORY_SORTS = ['cpu', 'cpuPeak', 'memory', 'disk', 'network', 'gpu']
 
 export function createApiHandler(deps: ApiDeps): (req: IncomingMessage, res: ServerResponse) => Promise<void> {
   return async (req, res) => {
@@ -75,38 +80,55 @@ export function createApiHandler(deps: ApiDeps): (req: IncomingMessage, res: Ser
             return sendJson(res, 200, deps.installer.progress)
           case '/api/overview':
             return sendJson(res, 200, await deps.bridge.callTool('get_overview'))
-          case '/api/processes':
+          case '/api/processes': {
+            const sortBy = q.get('sort') ?? 'cpu'
+            if (!PROCESS_SORTS.includes(sortBy)) throw new OpError('bad-sort', 'sort must be one of ' + PROCESS_SORTS.join(', '))
             return sendJson(res, 200, await deps.bridge.callTool('list_processes', {
-              sort: q.get('sort') ?? 'cpu',
-              limit: clampInt(q.get('limit'), 40, 1, 200),
-              ...(q.get('name') ? { name: q.get('name') } : {}),
+              sortBy,
+              limit: clampInt(q.get('limit'), 40, 1, 100),
+              ...(q.get('name') ? { nameContains: q.get('name') } : {}),
               byName: q.get('byName') === '1',
             }))
+          }
           case '/api/process':
             return sendJson(res, 200, await deps.bridge.callTool('get_process', { pid: validatePid(q.get('pid')) }))
           case '/api/history/metrics':
-            return sendJson(res, 200, await deps.bridge.callTool('list_history_metrics', range(q, 24)))
+            return sendJson(res, 200, await deps.bridge.callTool('list_history_metrics', isoRange(q, 24)))
           case '/api/history/events':
-            return sendJson(res, 200, await deps.bridge.callTool('find_history_events', { ...range(q, 24), limit: clampInt(q.get('limit'), 20, 1, 100) }))
+            return sendJson(res, 200, await deps.bridge.callTool('find_history_events', { ...isoRange(q, 24), limit: clampInt(q.get('limit'), 20, 1, 50) }))
           case '/api/history/series': {
             const keys = (q.get('keys') ?? '').split(',').map(s => s.trim()).filter(Boolean).slice(0, 8)
             if (keys.length === 0) throw new OpError('bad-keys', 'keys query parameter is required')
             const minutes = clampInt(q.get('minutes'), 60, 1, 24 * 30 * 60)
             const to = Date.now()
             return sendJson(res, 200, await deps.bridge.callTool('get_history_series', {
-              keys, from: to - minutes * 60_000, to, points: clampInt(q.get('points'), 120, 2, 200),
+              keys,
+              from: new Date(to - minutes * 60_000).toISOString(),
+              to: new Date(to).toISOString(),
+              points: clampInt(q.get('points'), 120, 1, 200),
             }))
           }
-          case '/api/history/processes':
+          case '/api/history/processes': {
+            const sortBy = q.get('sort') ?? 'cpu'
+            if (!HISTORY_SORTS.includes(sortBy)) throw new OpError('bad-sort', 'sort must be one of ' + HISTORY_SORTS.join(', '))
             return sendJson(res, 200, await deps.bridge.callTool('get_history_processes', {
-              ...range(q, 24), sort: q.get('sort') ?? 'cpu', limit: clampInt(q.get('limit'), 20, 1, 100),
+              ...isoRange(q, 24), sortBy, limit: clampInt(q.get('limit'), 20, 1, 100),
             }))
-          case '/api/services':
+          }
+          case '/api/history/moment':
+            return sendJson(res, 200, await deps.bridge.callTool('get_history_moment', {
+              at: q.get('at') ?? new Date().toISOString(),
+              limit: clampInt(q.get('limit'), 15, 1, 100),
+            }))
+          case '/api/services': {
+            const state = q.get('state')
+            if (state && !['running', 'stopped', 'all'].includes(state)) throw new OpError('bad-state', 'state must be running, stopped, or all')
             return sendJson(res, 200, await deps.bridge.callTool('list_services', {
-              ...(q.get('state') ? { state: q.get('state') } : {}),
-              ...(q.get('name') ? { name: q.get('name') } : {}),
-              limit: clampInt(q.get('limit'), 100, 1, 500),
+              ...(state ? { state } : {}),
+              ...(q.get('name') ? { nameContains: q.get('name') } : {}),
+              limit: clampInt(q.get('limit'), 100, 1, 300),
             }))
+          }
           case '/api/startup':
             return sendJson(res, 200, await deps.bridge.callTool('list_startup_items'))
           default:

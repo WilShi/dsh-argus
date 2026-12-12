@@ -10,7 +10,7 @@ test('handshake, overview and processes over real stdio', async () => {
   const ov = await b.callTool('get_overview')
   assert.equal(typeof ov.cpu.usagePercent, 'number')
   assert.ok(Array.isArray(ov.disks))
-  const ps = await b.callTool('list_processes', { sort: 'cpu', limit: 5 })
+  const ps = await b.callTool('list_processes', { sortBy: 'cpu', limit: 5 })
   assert.ok(Array.isArray(ps.processes))
   assert.ok(ps.processes.length <= 5)
   const sorted = ps.processes.map((p: any) => p.cpuPercent)
@@ -44,8 +44,8 @@ test('bridge restarts after stop and keeps working', async () => {
 test('serialized calls preserve order', async () => {
   const b = new PanelBridge(process.execPath, [MOCK])
   const results = await Promise.all([
-    b.callTool('list_processes', { sort: 'cpu', limit: 3 }),
-    b.callTool('list_processes', { sort: 'memory', limit: 3 }),
+    b.callTool('list_processes', { sortBy: 'cpu', limit: 3 }),
+    b.callTool('list_processes', { sortBy: 'memory', limit: 3 }),
     b.callTool('get_overview'),
   ])
   assert.equal(results[0].sortedBy, 'cpu')

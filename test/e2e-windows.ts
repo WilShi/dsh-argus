@@ -89,16 +89,26 @@ async function main(): Promise<void> {
   const ov = await bridge.callTool('get_overview')
   assert.equal(typeof ov.cpu?.usagePercent, 'number', 'overview cpu.usagePercent')
   assert.ok(ov.sampledAt, 'overview sampledAt')
-  console.log('real overview: cpu', ov.cpu.usagePercent + '%', 'mem', ov.memory?.usedPercent + '%', 'processes', ov.processCount)
+  assert.equal(typeof ov.processes?.count, 'number', 'overview processes.count')
+  assert.ok(Array.isArray(ov.networkAdapters), 'overview networkAdapters')
+  console.log('real overview: cpu', ov.cpu.usagePercent + '%', 'mem', ov.memory?.usedPercent + '%', 'processes', ov.processes?.count)
 
-  const ps = await bridge.callTool('list_processes', { sort: 'cpu', limit: 5 })
+  const ps = await bridge.callTool('list_processes', { sortBy: 'cpu', limit: 5 })
   assert.ok(Array.isArray(ps.processes) && ps.processes.length > 0, 'process rows')
   assert.ok(ps.processes[0].pid > 0, 'pid')
   const detail = await bridge.callTool('get_process', { pid: ps.processes[0].pid })
   console.log('real top process:', detail.name, 'pid', detail.pid, 'path', detail.path)
 
-  const hist = await bridge.callTool('list_history_metrics', { from: Date.now() - 3_600_000, to: Date.now() })
-  console.log('history metrics keys:', JSON.stringify(hist).slice(0, 200))
+  const hist = await bridge.callTool('list_history_metrics', { from: new Date(Date.now() - 3_600_000).toISOString(), to: 'now' })
+  const metrics: any[] = hist?.metrics ?? []
+  console.log('history metrics keys:', metrics.map(m => m.key).join(', ') || '(empty — fresh install)')
+  if (metrics.length > 0) {
+    const key = metrics[0].key
+    const ser = await bridge.callTool('get_history_series', { keys: [key], points: 30, from: new Date(Date.now() - 3_600_000).toISOString(), to: 'now' })
+    assert.ok(ser.series?.[key], 'series column for ' + key)
+    assert.ok(Array.isArray(ser.at), 'series timestamps')
+    console.log('real history series ok:', key, 'buckets', ser.at.length)
+  }
 
   console.log('step 5: full cordis plugin against the real engine')
   const ctx = new Context()

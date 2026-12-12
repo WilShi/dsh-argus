@@ -81,9 +81,12 @@ function Overview({ t, bump }: { t: T; bump: number }) {
         const keys: any[] = m?.metrics ?? []
         const cpuKey = keys.find(x => String(x?.key ?? '').toLowerCase().includes('cpu'))?.key ?? keys[0]?.key
         if (!cpuKey) return null
-        return get('/history/series', { keys: cpuKey, minutes: 60, points: 90 })
+        return get('/history/series', { keys: cpuKey, minutes: 60, points: 90 }).then(s => {
+          const col = s?.series?.[cpuKey] ?? (Array.isArray(s?.series) ? s.series[0] : null)
+          return (col?.mean ?? []).filter((v: unknown) => typeof v === 'number')
+        })
       })
-      .then(s => { if (live) setSeries(s?.series?.[0]?.mean ?? null) })
+      .then(vals => { if (live) setSeries(vals && vals.length > 1 ? vals : null) })
       .catch(() => { if (live) setSeries(null) })
     return () => { live = false }
   }, [bump])
@@ -92,9 +95,9 @@ function Overview({ t, bump }: { t: T; bump: number }) {
   const cpu = ov.cpu ?? {}
   const mem = ov.memory ?? {}
   const disk = (ov.disks ?? [])[0] ?? {}
-  const nic = (ov.adapters ?? [])[0] ?? {}
+  const nic = (ov.networkAdapters ?? ov.adapters ?? [])[0] ?? {}
   const gpu = (ov.gpus ?? [])[0] ?? {}
-  const leaks: any[] = ov.leaks ?? []
+  const leaks: any[] = ov.suspectedLeaks ?? ov.leaks ?? []
   return (
     <>
       <div className="argus-grid">
@@ -103,7 +106,7 @@ function Overview({ t, bump }: { t: T; bump: number }) {
         <Metric k={t('disk')} v={fmt(disk.activePercent, 0) + ' %'} s={'R ' + fmt(disk.readKiBps, 0) + ' · W ' + fmt(disk.writeKiBps, 0) + ' KiB/s'} />
         <Metric k={t('network')} v={fmt(nic.receiveKiBps, 0) + ' KiB/s'} s={t('send') + ' ' + fmt(nic.sendKiBps, 0) + ' KiB/s'} />
         <Metric k={t('gpu')} v={fmt(gpu.usagePercent) + ' %'} s={fmt(gpu.dedicatedUsedMiB, 0) + ' / ' + fmt(gpu.dedicatedTotalMiB, 0) + ' MiB'} />
-        <Metric k={t('processCount')} v={String(ov.processCount ?? '—')} s={t('uptime') + ' ' + fmt(ov.uptimeHours, 0) + ' ' + t('hours')} />
+        <Metric k={t('processCount')} v={String(ov.processes?.count ?? ov.processCount ?? '—')} s={t('uptime') + ' ' + fmt(ov.uptimeHours, 0) + ' ' + t('hours')} />
       </div>
       {series ? <div className="argus-card"><h3>{t('cpuTrend')}</h3><Spark values={series} /></div> : null}
       {leaks.length > 0 ? (
@@ -191,9 +194,9 @@ function Processes({ t, bump, propose }: { t: T; bump: number; propose: (body: a
             <tr className="argus-details">
               <td colSpan={8}>
                 <div>{t('path')}: {detail.info?.path ?? '—'}</div>
-                <div>{t('publisher')}: {detail.info?.publisher ?? '—'} · {t('version')}: {detail.info?.version ?? '—'}</div>
+                <div>{t('publisher')}: {detail.info?.company ?? detail.info?.publisher ?? '—'} · {t('version')}: {detail.info?.version ?? '—'} · {fmt(detail.info?.privateMemoryMiB, 0)} MiB</div>
                 <div>{t('parent')}: {detail.info?.parent?.name ?? '—'} ({detail.info?.parent?.pid ?? '—'})</div>
-                <div>{t('windows')}: {(detail.info?.windows ?? []).map((w: any) => w.title).join(' · ') || '—'}</div>
+                <div>{t('windows')}: {(detail.info?.windows ?? []).map((w: any) => (typeof w === 'string' ? w : w?.title)).filter(Boolean).join(' · ') || '—'}</div>
               </td>
             </tr>
           ) : null}
@@ -233,7 +236,7 @@ function History({ t, bump }: { t: T; bump: number }) {
         <h3>{t('busyEvents')}</h3>
         {events === null ? <div className="argus-note">{t('loading')}</div> : events.length === 0 ? <div className="argus-note">{t('noEvents')}</div> : events.map((e, i) => (
           <div key={i} className="argus-note">
-            {when(e.from)} – {when(e.to)} · <span className="argus-flag">{e.kind}</span> {t('peak')} {fmt(e.peakPercent)}% · {t('topProcess')}: {e.topProcess?.name ?? '—'}
+            {when(e.from)} – {when(e.to)} · <span className="argus-flag">{e.resource ?? e.kind}</span> {e.kind === 'notRecorded' ? (e.reason ?? '') : <>{t('peak')} {fmt(e.peak)}{e.unit ?? '%'} · {t('topProcess')}: {e.topProgram?.name ?? e.topProcess?.name ?? '—'}{typeof e.topProgram?.sharePercent === 'number' ? ' (' + fmt(e.topProgram.sharePercent) + '%)' : ''}</>}
           </div>
         ))}
       </div>
@@ -242,7 +245,7 @@ function History({ t, bump }: { t: T; bump: number }) {
         <table className="argus-table">
           <thead><tr><th>{t('name')}</th><th>{t('avgCpu')}</th><th>{t('peakMem')}</th></tr></thead>
           <tbody>
-            {procs.map((p: any, i: number) => <tr key={i}><td>{p.name}</td><td>{fmt(p.cpuPercentMean)}</td><td>{fmt(p.memoryMiBPeak, 0)}</td></tr>)}
+            {procs.map((p: any, i: number) => <tr key={i}><td>{p.name}</td><td>{fmt(p.cpuAveragePercent ?? p.cpuPercentMean)}</td><td>{fmt(p.memoryPeakMiB ?? p.memoryMiBPeak, 0)}</td></tr>)}
             {procs.length === 0 ? <tr><td colSpan={3} className="argus-note">{t('empty')}</td></tr> : null}
           </tbody>
         </table>
