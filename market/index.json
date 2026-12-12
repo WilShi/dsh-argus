@@ -1,0 +1,57 @@
+{
+  "format": 1,
+  "title": {
+    "en": "Argus for DSH",
+    "zh": "Argus for DSH"
+  },
+  "description": {
+    "en": "Self-published index for the dsh-argus plugin (Argus Windows task manager integration).",
+    "zh": "dsh-argus 插件（Argus Windows 任务管理器集成）的自发布索引。"
+  },
+  "plugins": [
+    {
+      "name": "dsh-argus",
+      "title": {
+        "en": "Argus for DSH",
+        "zh": "Argus for DSH"
+      },
+      "description": {
+        "en": "Argus Windows task manager integration for DeepSeek Harness: live system panel inside DSH, agent diagnostics over Argus MCP, confirmation-gated operations.",
+        "zh": "把 Argus（Rust 编写的 Windows 任务管理器）接入 DSH：侧栏实时系统面板、Agent 诊断（官方 MCP）、确认闸门操作。"
+      },
+      "icon": "icons/argus.svg",
+      "author": "WilShi",
+      "homepage": "https://github.com/WilShi/dsh-argus",
+      "repository": {
+        "url": "https://github.com/WilShi/dsh-argus"
+      },
+      "metadata": {
+        "keywords": [
+          "windows",
+          "task-manager",
+          "system-monitor",
+          "argus",
+          "mcp",
+          "dsh-plugin"
+        ]
+      },
+      "dist-tags": {
+        "latest": "0.1.0"
+      },
+      "versions": [
+        {
+          "version": "0.1.0",
+          "publishTimestamp": 1797097662,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/WilShi/dsh-argus",
+            "commit": "542b536e9009fcddca00b4628a384abd96f2e309"
+          },
+          "engines": {
+            "dsh": ">=0.2.0-0 <0.3.0-0"
+          }
+        }
+      ]
+    }
+  ]
+}
