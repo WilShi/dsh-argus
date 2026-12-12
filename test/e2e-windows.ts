@@ -150,6 +150,48 @@ async function main(): Promise<void> {
   await (ctx as any).fiber.dispose()
   bridge.stop()
 
+
+  console.log('step 5.5: real operations against a harmless sacrificial process')
+  const callApi = async (method: string, path: string, body?: unknown): Promise<any> => {
+    const chunks = body === undefined ? [] : [Buffer.from(JSON.stringify(body))]
+    const req: any = {
+      method, url: '/argus-plugin' + path, socket: { remoteAddress: '127.0.0.1' },
+      async *[Symbol.asyncIterator]() { for (const c of chunks) yield c },
+    }
+    const r: any = { status: 0, body: '', writeHead(s: number) { this.status = s }, end(b: string) { this.body = b } }
+    await handler(req, r)
+    return { status: r.status, value: JSON.parse(r.body || '{}') }
+  }
+  const victim = spawn('ping', ['-n', '120', '127.0.0.1'], { stdio: 'ignore', windowsHide: true })
+  await sleep(1500)
+  const vpid = victim.pid
+  assert.ok(vpid, 'victim pid')
+  try {
+    const prop1 = await callApi('POST', '/api/operations/propose', { op: 'priority', pid: vpid, priority: 'BelowNormal' })
+    assert.equal(prop1.status, 200, 'priority propose')
+    assert.ok(prop1.value.summary.includes(String(vpid)), 'summary names pid')
+    const conf1 = await callApi('POST', '/api/operations/confirm', { nonce: prop1.value.nonce })
+    assert.equal(conf1.status, 200, 'priority confirm: ' + JSON.stringify(conf1.value))
+    assert.equal(conf1.value.ok, true)
+    const priCheck = await new Promise<string>(resolve => {
+      const c = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', '(Get-Process -Id ' + vpid + ').PriorityClass'], { windowsHide: true })
+      let o = ''
+      c.stdout.on('data', d => { o += String(d) })
+      c.on('exit', () => resolve(o.trim()))
+    })
+    assert.equal(priCheck, 'BelowNormal', 'priority actually changed: ' + priCheck)
+    console.log('real priority change verified:', priCheck)
+    const prop2 = await callApi('POST', '/api/operations/propose', { op: 'kill', pid: vpid })
+    assert.equal(prop2.status, 200, 'kill propose')
+    const conf2 = await callApi('POST', '/api/operations/confirm', { nonce: prop2.value.nonce })
+    assert.equal(conf2.status, 200, 'kill confirm: ' + JSON.stringify(conf2.value))
+    await sleep(1200)
+    assert.notEqual(victim.exitCode, null, 'victim process was ended')
+    console.log('real process kill verified (exit ' + victim.exitCode + ')')
+  } finally {
+    try { victim.kill() } catch { /* already gone */ }
+  }
+
   console.log('step 6: cleanup')
   await new Promise<void>(resolve => {
     const k = spawn('taskkill', ['/IM', 'argus.exe', '/F'], { windowsHide: true, stdio: 'ignore' })

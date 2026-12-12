@@ -11,6 +11,16 @@ Bring **[Argus](https://github.com/Ray-lea/Argus)** — the Rust-built Windows t
 - **Operations with a safety chain**: panel actions are two-step (propose → confirm dialog → single-use nonce); agent actions pass DSH's own approval policy first. Allowlist: end process, set priority class (no RealTime), reveal in Explorer, open the Argus window.
 - **Guided setup**: detects installed/portable Argus, downloads the official release with **SHA256 verification** (portable default, no admin), launches into the tray (`--hidden`), and maps every documented bridge refusal to actionable guidance (including the one-time *Settings → AI access → Allow AI client access* toggle that only the user can enable in Argus).
 
+## Screenshots (mock-mode development capture)
+
+Captured in the real DSH web GUI (0.2.2-rc.5) with the mock engine; the real-engine data path is verified separately on Windows CI (see ROADMAP).
+
+| Overview | Confirmation dialog |
+|---|---|
+| ![Argus overview panel](assets/screenshots/argus-panel-overview.png) | ![Confirmation dialog](assets/screenshots/argus-confirm-dialog.png) |
+
+![Argus processes tab](assets/screenshots/argus-processes.png)
+
 ## Requirements
 
 - Windows 10 22H2 (19045)+ or Windows 11, x64 or ARM64 (the bundle declares `platforms: ["win32"]`; other platforms show it as unsupported).
@@ -80,7 +90,7 @@ Mock mode (`mock: true`) runs the full panel/API/tool surface against a determin
 - Write operations are OS-level (PowerShell `Stop-Process`, `PriorityClass`, Explorer reveal), not Argus's internal command layer; service/startup **management** is read-only in the panel (use the native Argus window for those).
 - No connections/ports, file-lock or SMART detail views (Argus MCP privacy exclusions).
 - History charts are simplified sparklines; the native app remains the best experience for deep history playback (`Open Argus window` is one click away).
-- Real-engine end-to-end verification on Windows is pending (developed and protocol-verified on macOS; see ROADMAP).
+- Real-engine E2E **passes on GitHub Actions windows-latest** against official Argus v0.8.0: install → tray launch → MCP bridge → plugin API → real priority/kill operations on a sacrificial process. UAC/admin scenarios and a Windows-desktop visual pass remain pending (see ROADMAP).
 
 ## Listing
 

@@ -11,6 +11,16 @@
 - **操作安全链**：面板操作两步式（提议 → 确认对话框 → 一次性 nonce）；Agent 操作先过 DSH 审批策略。白名单：结束进程、设置优先级（不含 RealTime）、在资源管理器中定位、打开 Argus 窗口。
 - **引导式安装**：检测已安装/免安装 Argus；从官方 Release 下载并 **SHA256 校验**（默认免安装、无需管理员）；`--hidden` 托盘启动；把桥接层的每种拒绝语义映射为可操作指引（包括只能由用户在 Argus 界面开启的一次性开关：设置 → AI 访问 → 允许 AI 客户端访问）。
 
+## 截图（mock 模式开发捕获）
+
+在真实 DSH web GUI（0.2.2-rc.5）中以 mock 引擎捕获；真实引擎数据路径已在 Windows CI 上单独验证（见 ROADMAP）。
+
+| 概览 | 确认对话框 |
+|---|---|
+| ![Argus 概览面板](assets/screenshots/argus-panel-overview.png) | ![确认对话框](assets/screenshots/argus-confirm-dialog.png) |
+
+![Argus 进程页](assets/screenshots/argus-processes.png)
+
 ## 环境要求
 
 - Windows 10 22H2（19045）+ 或 Windows 11，x64 / ARM64（bundle 声明 `platforms: ["win32"]`，其他平台显示为不支持）。
@@ -63,7 +73,7 @@ mock 模式（`mock: true`）用确定性模拟引擎跑通全部面板/API/工�
 - 写操作是 OS 级（PowerShell `Stop-Process`、`PriorityClass`、Explorer 定位），不是 Argus 内部命令层；服务/启动项的**管理**在面板中只读（请用原生 Argus 窗口）。
 - 无连接/端口、文件占用、SMART 详情视图（Argus MCP 隐私排除项）。
 - 历史图表为简化曲线；深度历史回放原生应用体验最佳（面板一键「打开 Argus 窗口」）。
-- Windows 真机端到端验证待完成（在 macOS 上开发并做了协议级验证）。
+- Windows 真实引擎 E2E **已在 GitHub Actions windows-latest 通过**（官方 Argus v0.8.0：安装→托盘启动→MCP 桥接→插件 API→对牺牲进程的真实优先级/结束操作）。UAC/管理员场景与 Windows 桌面端视觉验证待完成（见 ROADMAP）。
 
 ## 收录声明
 

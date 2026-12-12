@@ -11,7 +11,7 @@ Real Argus engine + official read-only MCP + in-DSH panel + gated OS-level opera
 - [x] Loopback panel API + Argus sidebar tab (overview / processes / history / services)
 - [x] Two-step nonce operations (kill / priority / reveal / open-window), DSH approval for agent calls
 - [x] Mock engine for any-OS development; unit + stdio + cordis integration tests
-- [ ] **Windows real-engine E2E** (see Verification plan below)
+- [x] **Windows real-engine E2E** — CI run 49008235411 success on windows-latest against official Argus v0.8.0 (install, AI-access seed, tray launch, pipe handshake, real readings/history, plugin MCP registration + API)
 - [ ] npm publication (maintainer npm login required)
 - [ ] Marketplace listings (topic auto-indexes, 1024Store PR, awesome-dsh-plugin PR, DSH Plugin Hub issue)
 
@@ -50,6 +50,7 @@ Hard costs to plan for:
 | Real stdio MCP transport against a protocol-faithful mock | macOS bridge tests | done |
 | cordis integration (tools/route/registration lifecycle) | macOS integration tests | done |
 | Client bundle contract (`__ModuleLoader__.load`) | build + format tests | done |
-| Real Argus pipe security, readings, history | Windows 11 ARM64 VM (UTM/Parallels; Argus ships native ARM64) or GitHub Actions windows-latest | **pending** |
-| PowerShell operations + UAC flows | Windows VM (admin scenarios per Argus AGENTS.md guidance) | **pending** |
-| Panel in the real DSH GUI | Windows DSH desktop (x64 installer; runs under Win11 ARM emulation) | **pending** |
+| Real Argus pipe security, readings, history | GitHub Actions windows-latest, official Argus v0.8.0 portable | **done** (run 49008235411) |
+| PowerShell operations (priority / kill) | windows-latest CI, sacrificial ping process via the plugin API | **done** (E2E step 5.5) |
+| UAC / admin scenarios (privileged service, service control) | Windows VM with admin scenarios per Argus AGENTS.md guidance | pending |
+| Panel in the real DSH GUI | Real DSH web GUI 0.2.2-rc.5 (macOS test instance, mock engine): tab, guide, locales, overview/processes/history/services, propose→confirm→execute flow — all verified via browser automation; screenshots in assets/screenshots/ | **done** (mock data); Windows-desktop visual pass pending |
