@@ -1,0 +1,35 @@
+name: Windows real-engine E2E
+on:
+  workflow_dispatch:
+jobs:
+  e2e:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: Real-engine E2E
+        run: node --import tsx test/e2e-windows.ts
+      - name: Collect Argus diagnostics on failure
+        if: failure()
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path e2e-logs | Out-Null
+          $logDir = Join-Path $env:LOCALAPPDATA 'dev.argus.taskmanagerlogs'
+          if (Test-Path $logDir) { Copy-Item "$logDir*" e2e-logs -Recurse -Force }
+          $cfg = Join-Path $env:APPDATA 'dev.argus.taskmanagersettings.json'
+          if (Test-Path $cfg) { Copy-Item $cfg e2e-logs }
+          Get-ChildItem e2e-logs
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: argus-e2e-diagnostics
+          path: e2e-logs

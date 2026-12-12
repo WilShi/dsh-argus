@@ -1,0 +1,143 @@
+/** Windows real-engine E2E: installs the official Argus portable release
+ * (SHA256-verified), pre-seeds the AI-access setting, launches Argus into the
+ * tray, and verifies the FULL plugin path against the real engine:
+ * PanelBridge readings + cordis plugin status/MCP registration/API.
+ * Run: node --import tsx test/e2e-windows.ts  (Windows only; CI workflow). */
+import { spawn } from 'node:child_process'
+import { mkdir, writeFile, readFile, readdir } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
+import assert from 'node:assert/strict'
+import { Context, Service } from '@deepseek-ai/cordis'
+import { Installer } from '../src/host/install.ts'
+import { PanelBridge } from '../src/host/bridge.ts'
+import { argusVersion } from '../src/host/detect.ts'
+import * as argus from '../src/host/index.ts'
+
+const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
+
+async function dumpDiagnostics(): Promise<void> {
+  const cfgDir = join(process.env.APPDATA ?? '', 'dev.argus.taskmanager')
+  const logDir = join(process.env.LOCALAPPDATA ?? '', 'dev.argus.taskmanager', 'logs')
+  try { console.log('settings.json:', await readFile(join(cfgDir, 'settings.json'), 'utf8')) } catch { console.log('settings.json: absent') }
+  try {
+    const files = await readdir(logDir)
+    for (const f of files.slice(-3)) {
+      const text = await readFile(join(logDir, f), 'utf8')
+      console.log('=== log ' + f + ' (tail) ===')
+      console.log(text.split('\n').slice(-50).join('\n'))
+    }
+  } catch { console.log('no argus logs found at ' + logDir) }
+}
+
+async function fail(msg: string): Promise<never> {
+  console.error('E2E FAIL: ' + msg)
+  await dumpDiagnostics()
+  process.exit(1)
+}
+
+class ToolsStub extends Service {
+  defs: any[] = []
+  constructor(ctx: Context) { super(ctx, 'tools') }
+  register(def: any) { this.defs.push(def); return () => {} }
+}
+class McpStub extends Service {
+  registrations: any[] = []
+  constructor(ctx: Context) { super(ctx, 'mcpManager') }
+  register(name: string, entry: any) { this.registrations.push({ name, entry }); return () => {} }
+}
+class WebStub extends Service {
+  routes: any[] = []
+  constructor(ctx: Context) { super(ctx, 'webServer') }
+  register(route: any) { this.routes.push(route); return () => {} }
+}
+
+async function main(): Promise<void> {
+  if (process.platform !== 'win32') { console.log('E2E skipped: Windows only'); return }
+
+  console.log('step 1: install official Argus portable (SHA256-verified)')
+  const installer = new Installer({ platform: 'win32', mock: false, env: process.env as any })
+  const exe = await installer.run('portable')
+  if (!exe || !existsSync(exe)) await fail('installer returned no exe: ' + exe)
+  const version = await argusVersion(exe)
+  console.log('installed:', exe, 'version:', version)
+  assert.ok(version, 'version probe failed')
+
+  console.log('step 2: pre-seed AI access setting (serde default allows partial JSON)')
+  const cfgDir = join(process.env.APPDATA ?? '', 'dev.argus.taskmanager')
+  await mkdir(cfgDir, { recursive: true })
+  await writeFile(join(cfgDir, 'settings.json'), JSON.stringify({ aiAccess: true }, null, 2))
+
+  console.log('step 3: launch Argus into tray (--hidden)')
+  const app = spawn(exe, ['--hidden'], { detached: true, stdio: 'ignore', windowsHide: true })
+  app.unref()
+  await sleep(12_000)
+
+  console.log('step 4: PanelBridge against the REAL engine')
+  const bridge = new PanelBridge(exe, ['--mcp'], { callTimeoutMs: 65_000 })
+  let probe: any = null
+  for (let i = 0; i < 8; i++) {
+    probe = await bridge.probe()
+    console.log('probe ' + (i + 1) + ':', JSON.stringify(probe))
+    if (probe.state === 'ok') break
+    if (probe.state === 'not-running') await sleep(5000)
+    else if (probe.state === 'warming-up' || probe.state === 'busy') await sleep(4000)
+    else break
+  }
+  if (!probe || probe.state !== 'ok') await fail('engine not ok: ' + JSON.stringify(probe))
+
+  const ov = await bridge.callTool('get_overview')
+  assert.equal(typeof ov.cpu?.usagePercent, 'number', 'overview cpu.usagePercent')
+  assert.ok(ov.sampledAt, 'overview sampledAt')
+  console.log('real overview: cpu', ov.cpu.usagePercent + '%', 'mem', ov.memory?.usedPercent + '%', 'processes', ov.processCount)
+
+  const ps = await bridge.callTool('list_processes', { sort: 'cpu', limit: 5 })
+  assert.ok(Array.isArray(ps.processes) && ps.processes.length > 0, 'process rows')
+  assert.ok(ps.processes[0].pid > 0, 'pid')
+  const detail = await bridge.callTool('get_process', { pid: ps.processes[0].pid })
+  console.log('real top process:', detail.name, 'pid', detail.pid, 'path', detail.path)
+
+  const hist = await bridge.callTool('list_history_metrics', { from: Date.now() - 3_600_000, to: Date.now() })
+  console.log('history metrics keys:', JSON.stringify(hist).slice(0, 200))
+
+  console.log('step 5: full cordis plugin against the real engine')
+  const ctx = new Context()
+  ctx.plugin(ToolsStub)
+  ctx.plugin(McpStub)
+  ctx.plugin(WebStub)
+  await ctx.plugin(argus as any, { mock: false, argusPath: exe, autoLaunch: false })
+  const tools = (ctx as any).tools as ToolsStub
+  const mcp = (ctx as any).mcpManager as McpStub
+  const web = (ctx as any).webServer as WebStub
+  assert.deepEqual(tools.defs.map(d => d.name).sort(), ['argus_operate', 'argus_setup', 'argus_status'])
+  assert.equal(mcp.registrations.length, 1, 'real MCP registration')
+  assert.equal(mcp.registrations[0].entry.command, exe)
+  const statusTool = tools.defs.find(d => d.name === 'argus_status')
+  const status: any = await statusTool.execute({}, { signal: AbortSignal.timeout(30_000) })
+  assert.equal(status.engine.state, 'ok', 'plugin status engine ok')
+  assert.equal(status.installed.path, exe)
+  assert.equal(status.mcp.registered, true)
+  const handler = web.routes[0].handler
+  const res: any = {
+    status: 0, body: '',
+    writeHead(s: number) { this.status = s },
+    end(b: string) { this.body = b },
+  }
+  await handler({ method: 'GET', url: '/argus-plugin/api/overview', socket: { remoteAddress: '127.0.0.1' } }, res)
+  assert.equal(res.status, 200)
+  const apiOv = JSON.parse(res.body)
+  assert.equal(typeof apiOv.cpu?.usagePercent, 'number', 'API overview real data')
+  console.log('plugin API served real engine data: cpu', apiOv.cpu.usagePercent + '%')
+  await (ctx as any).fiber.dispose()
+  bridge.stop()
+
+  console.log('step 6: cleanup')
+  await new Promise<void>(resolve => {
+    const k = spawn('taskkill', ['/IM', 'argus.exe', '/F'], { windowsHide: true, stdio: 'ignore' })
+    k.on('exit', () => resolve())
+    setTimeout(() => resolve(), 8000)
+  })
+  console.log('E2E PASS: real Argus engine verified end-to-end on Windows (install, settings, tray launch, MCP bridge, plugin status/API)')
+}
+
+main().then(() => process.exit(0)).catch(async err => { await fail(err instanceof Error ? err.stack ?? err.message : String(err)) })
