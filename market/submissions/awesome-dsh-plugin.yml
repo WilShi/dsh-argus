@@ -1,0 +1,6 @@
+url: https://github.com/WilShi/dsh-argus
+name: WilShi/dsh-argus
+category: tools
+description:
+  en: Integrates the Argus Windows task manager into DeepSeek Harness with a sidebar system panel, agent diagnostics over the official Argus MCP bridge, and confirmation-gated process operations.
+  zh: 将 Argus Windows 任务管理器接入 DeepSeek Harness，提供侧栏系统面板、基于官方 Argus MCP 桥接的 Agent 诊断，以及带确认闸门的进程操作。

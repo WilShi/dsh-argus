@@ -84,7 +84,7 @@ Mock mode (`mock: true`) runs the full panel/API/tool surface against a determin
 
 ## Listing
 
-This plugin is listed on [DSH Plugin Hub](https://dsh-plugin.org) (dsh-plugin.org). Repository topic: `dsh-plugin`.
+This plugin has been submitted to [DSH Plugin Hub](https://dsh-plugin.org) for listing (dsh-plugin.org). Repository topic: `dsh-plugin`. See [market/submissions/README.md](market/submissions/README.md) for all distribution channels and their status.
 
 ## License
 

@@ -67,7 +67,7 @@ mock 模式（`mock: true`）用确定性模拟引擎跑通全部面板/API/工�
 
 ## 收录声明
 
-本插件收录于 [DSH Plugin Hub](https://dsh-plugin.org)（dsh-plugin.org）。仓库 topic：`dsh-plugin`。
+本插件已提交至 [DSH Plugin Hub](https://dsh-plugin.org) 申请收录（dsh-plugin.org）。仓库 topic：`dsh-plugin`。各分发渠道与状态见 [market/submissions/README.md](market/submissions/README.md)。
 
 ## 许可
 
