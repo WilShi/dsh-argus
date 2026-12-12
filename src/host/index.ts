@@ -140,11 +140,9 @@ export function apply(ctx: Context, config: ArgusConfig = {}): void {
     routeDispose = ws.register({ kind: 'prefix', path: '/argus-plugin', handler, auth: 'required' })
   }
 
-  // Register immediately when the services already exist; ctx.inject covers
-  // services that appear (or are replaced) later. Both paths are idempotent.
-  if (ctx.mcpManager) { mcpCtx = ctx; syncMcp() }
+  // Watchers register when the services become available (and re-register on
+  // replacement). syncMcp/syncRoutes are idempotent via their disposers.
   ctx.inject(['mcpManager'], inner => { mcpCtx = inner; syncMcp() })
-  if (ctx.webServer) syncRoutes(ctx)
   ctx.inject(['webServer'], inner => { syncRoutes(inner) })
 
   ctx.effect(() => {
