@@ -11,6 +11,7 @@ Prepared submission payloads and their status. See the root README for what the 
 | bruc3van/awesome-dsh-plugin-pro (self-showcase) | — | not eligible yet: CI requires star > 10 |
 | npm registry | package ready (prebuilt lib in files) | maintainer npm login required, then: npm publish |
 | Self-published index | ../index.json | live at raw.githubusercontent.com (Discover source) |
+| Upstream Stage 2 proposal (Ray-lea/Argus) | issue text | issue #482 opened (headless engine + local UI channel); awaiting maintainer response |
 
 ## awesome-dsh-plugin submission steps (when eligible)
 

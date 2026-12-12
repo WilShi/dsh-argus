@@ -127,17 +127,25 @@ export function apply(ctx: Context, config: ArgusConfig = {}): void {
     confirm: ops.confirm,
   })
 
-  ctx.inject(['mcpManager'], inner => { mcpCtx = inner; syncMcp() })
-  ctx.inject(['webServer'], inner => {
+  let routeDispose: (() => void) | null = null
+  const syncRoutes = (inner: Context): void => {
     const ws = inner.webServer
     if (!ws) return
+    if (routeDispose) { routeDispose(); routeDispose = null }
     const handler = createApiHandler({
       platform, mock, getStatus, bridge, installer, launch,
       install: ch => installer.run(ch),
       ops,
     })
-    return ws.register({ kind: 'prefix', path: '/argus-plugin', handler, auth: 'required' })
-  })
+    routeDispose = ws.register({ kind: 'prefix', path: '/argus-plugin', handler, auth: 'required' })
+  }
+
+  // Register immediately when the services already exist; ctx.inject covers
+  // services that appear (or are replaced) later. Both paths are idempotent.
+  if (ctx.mcpManager) { mcpCtx = ctx; syncMcp() }
+  ctx.inject(['mcpManager'], inner => { mcpCtx = inner; syncMcp() })
+  if (ctx.webServer) syncRoutes(ctx)
+  ctx.inject(['webServer'], inner => { syncRoutes(inner) })
 
   ctx.effect(() => {
     if (!mock && argusPath) void argusVersion(argusPath).then(v => { version = v })
@@ -147,6 +155,7 @@ export function apply(ctx: Context, config: ArgusConfig = {}): void {
     return () => {
       bridge.stop()
       if (mcpDispose) { mcpDispose(); mcpDispose = null }
+      if (routeDispose) { routeDispose(); routeDispose = null }
     }
   }, 'dsh-argus.lifecycle')
 }

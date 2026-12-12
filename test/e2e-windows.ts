@@ -119,6 +119,8 @@ async function main(): Promise<void> {
   const tools = (ctx as any).tools as ToolsStub
   const mcp = (ctx as any).mcpManager as McpStub
   const web = (ctx as any).webServer as WebStub
+  // Service watchers may settle a tick after the plugin fiber loads.
+  for (let i = 0; i < 20 && (mcp.registrations.length === 0 || web.routes.length === 0); i++) await sleep(250)
   assert.deepEqual(tools.defs.map(d => d.name).sort(), ['argus_operate', 'argus_setup', 'argus_status'])
   assert.equal(mcp.registrations.length, 1, 'real MCP registration')
   assert.equal(mcp.registrations[0].entry.command, exe)
