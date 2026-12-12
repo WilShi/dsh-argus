@@ -11,12 +11,19 @@ class ToolsStub extends Service {
 class McpStub extends Service {
   registrations: any[] = []
   constructor(ctx: Context) { super(ctx, 'mcpManager') }
-  register(name: string, entry: any) { this.registrations.push({ name, entry }); return () => {} }
+  register(name: string, entry: any) {
+    const rec = { name, entry }
+    this.registrations.push(rec)
+    return () => { const i = this.registrations.indexOf(rec); if (i >= 0) this.registrations.splice(i, 1) }
+  }
 }
 class WebStub extends Service {
   routes: any[] = []
   constructor(ctx: Context) { super(ctx, 'webServer') }
-  register(route: any) { this.routes.push(route); return () => {} }
+  register(route: any) {
+    this.routes.push(route)
+    return () => { const i = this.routes.indexOf(route); if (i >= 0) this.routes.splice(i, 1) }
+  }
 }
 
 function fakeReq(method: string, url: string, body?: unknown, remote = '127.0.0.1'): any {
