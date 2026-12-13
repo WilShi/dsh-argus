@@ -7,6 +7,7 @@
  * development on any OS. */
 import type { Context } from '@deepseek-ai/cordis'
 import { spawn } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PanelBridge } from './bridge.ts'
@@ -20,6 +21,17 @@ import { registerArgusProxyTools } from './proxy-tools.ts'
 import { registerArkeTools } from './tools.ts'
 import { findArke, arkeManagedDir, ArkeProvisioner, arkeCall, mockArkeCall, type ArkeDetectEnv } from './arke.ts'
 import { OpError, type ArgusConfig, type ArgusStatus, type EngineState } from './types.ts'
+
+/** Package version at runtime (lib/ or src/ anchor); no build-time define needed
+ * so tsx-run tests and the built bundle agree. */
+const PLUGIN_VERSION = (() => {
+  for (const rel of ['../package.json', '../../package.json']) {
+    try {
+      return String(JSON.parse(readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8')).version)
+    } catch { /* next anchor */ }
+  }
+  return '0.0.0-dev'
+})()
 
 export const name = 'dsh-argus'
 export const inject = ['tools']
@@ -151,7 +163,7 @@ export function apply(ctx: Context, config: ArgusConfig = {}): void {
       notices: preseeded ? ['aiAccessPreseeded'] : [],
       engineSource: installer.lastSource ?? (argusPath ? 'user' : 'none'),
       arke: { installed: arkePath, progress: arkeProvisioner.progress, source: arkeProvisioner.lastSource },
-      hostVersion: __PLUGIN_VERSION__,
+      hostVersion: PLUGIN_VERSION,
     }
   }
 
