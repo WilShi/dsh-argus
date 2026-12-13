@@ -241,6 +241,12 @@ async function main(): Promise<void> {
     console.log('arke search unavailable (index building):', e.code)
   }
 
+  console.log('step 5.8: in-DSH read-only file browse API')
+  const fsList = await callApi('GET', '/api/fs/list?path=' + encodeURIComponent('C:\\Windows'))
+  assert.ok(Array.isArray(fsList.value.entries) && fsList.value.entries.length > 0, 'fs list real directory')
+  assert.ok(fsList.value.entries.some((e: any) => e.is_dir), 'fs list has dirs')
+  console.log('fs list entries:', fsList.value.entries.length)
+
   console.log('step 6: cleanup')
   await new Promise<void>(resolve => {
     const k = spawn('taskkill', ['/IM', 'argus.exe', '/F'], { windowsHide: true, stdio: 'ignore' })

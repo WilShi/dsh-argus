@@ -36,6 +36,11 @@ export function ArkePanel({ t }: { t: T }) {
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [browsePath, setBrowsePath] = useState('')
+  const [browse, setBrowse] = useState<any>(null)
+  const [browsing, setBrowsing] = useState(false)
+  const [preview, setPreview] = useState<any>(null)
+  const [selected, setSelected] = useState<string | null>(null)
 
   const refresh = useCallback(async () => {
     try { setStatus(await get('/arke/status')); setError(null) } catch (e) { setError(errorMessage(e)) }
@@ -52,6 +57,18 @@ export function ArkePanel({ t }: { t: T }) {
     return () => clearTimeout(id)
   }, [notice])
 
+  const joinPath = (a: string, b: string) => a.replace(/[\\/]+$/, '') + (a.includes('\\') ? '\\' : '/') + b
+  const loadBrowse = async (p: string) => {
+    if (!p.trim()) return
+    setBrowsing(true); setError(null); setPreview(null)
+    try { const r = await get('/fs/list', { path: p }); setBrowse(r); setBrowsePath(r.path) }
+    catch (e) { setError(errorMessage(e)) }
+    finally { setBrowsing(false) }
+  }
+  const openPreview = async (p: string) => {
+    try { const r = await get('/fs/preview', { path: p }); setPreview({ name: p, ...r }) }
+    catch (e) { setError(errorMessage(e)) }
+  }
   const doSearch = async () => {
     if (!query.trim()) return
     setSearching(true); setError(null)
@@ -116,12 +133,46 @@ export function ArkePanel({ t }: { t: T }) {
                   <tr key={i}>
                     <td>{h.is_dir ? '📁 ' : '📄 '}{h.path}</td>
                     <td>{h.is_dir ? '—' : fmtSize(h.size)}</td>
-                    <td><div className="argus-row-actions"><button className="argus-mini" disabled={busy} onClick={() => void openInArke(h.path)}>{t('arkeOpen')}</button></div></td>
+                    <td><div className="argus-row-actions"><button className="argus-mini" onClick={() => { setSelected(h.path.split(/[\\/]/).pop() ?? null); void loadBrowse(h.path.replace(/[\\/][^\\/]+$/, '')) }}>{t('fsBrowseHit')}</button><button className="argus-mini" disabled={busy} onClick={() => void openInArke(h.path)}>{t('arkeOpen')}</button></div></td>
                   </tr>
                 ))}
                 {hits.length === 0 ? <tr><td colSpan={3} className="argus-note">{t('arkeNoHits')}</td></tr> : null}
               </tbody>
             </table>
+          ) : null}
+        </div>
+        <div className="argus-card">
+          <h3>{t('fsBrowseTitle')}</h3>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <input className="argus-input" style={{ flex: 1, minWidth: 200 }} placeholder={t('fsPathPlaceholder')} value={browsePath}
+              onChange={e => setBrowsePath(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void loadBrowse(browsePath) }} />
+            <button className="argus-btn" disabled={browsing || !browsePath.trim()} onClick={() => void loadBrowse(browsePath)}>{t('fsGo')}</button>
+            <button className="argus-btn" disabled={!browse?.parent} onClick={() => void loadBrowse(browse.parent)}>{t('fsUp')}</button>
+            <button className="argus-btn" disabled={!activeFolder} onClick={() => void loadBrowse(activeFolder)}>{t('fsFollowArke')}</button>
+          </div>
+          {browse ? (
+            <table className="argus-table">
+              <thead><tr><th>{t('fsName')}</th><th>{t('size')}</th><th>{t('fsModified')}</th><th style={{ textAlign: 'right' }}>{t('actions')}</th></tr></thead>
+              <tbody>
+                {browse.entries.map((e: any) => (
+                  <tr key={e.name} className={selected === e.name ? 'argus-selected' : ''}>
+                    <td><button className="argus-link" onClick={() => e.is_dir ? void loadBrowse(joinPath(browse.path, e.name)) : void openPreview(joinPath(browse.path, e.name))}>{e.is_dir ? '📁 ' : '📄 '}{e.name}</button></td>
+                    <td>{e.is_dir ? '—' : fmtSize(e.size)}</td>
+                    <td>{e.mtime ? new Date(e.mtime).toLocaleString() : '—'}</td>
+                    <td><div className="argus-row-actions"><button className="argus-mini" disabled={busy} onClick={() => void openInArke(joinPath(browse.path, e.name))}>{t('arkeOpen')}</button></div></td>
+                  </tr>
+                ))}
+                {browse.entries.length === 0 ? <tr><td colSpan={4} className="argus-note">{t('fsEmpty')}</td></tr> : null}
+              </tbody>
+            </table>
+          ) : null}
+          {browse?.truncated ? <div className="argus-note">{t('fsTruncated')}</div> : null}
+          {preview ? (
+            <div className="argus-card">
+              <h3>{preview.name}</h3>
+              {preview.tooLarge ? <div className="argus-note">{t('fsTooLarge')}</div> : preview.binary ? <div className="argus-note">{t('fsBinary')}</div> : <pre className="argus-pre">{preview.text}</pre>}
+              <button className="argus-btn" onClick={() => setPreview(null)}>{t('fsClosePreview')}</button>
+            </div>
           ) : null}
         </div>
         <div className="argus-card">

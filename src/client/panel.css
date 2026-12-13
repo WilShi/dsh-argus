@@ -47,3 +47,7 @@
 .argus-details td { font-size: 11px; color: var(--dsw-alias-label-secondary, #646a73); }
 .argus-foot { padding: 8px 14px; border-top: 0.5px solid var(--dsw-alias-border-l2, #e4e6e8); display: flex; flex-direction: column; gap: 6px; }
 .argus-title { display: inline-flex; align-items: center; gap: 6px; }
+.argus-link { background: none; border: none; padding: 0; cursor: pointer; color: var(--dsw-alias-label-primary, #1f2329); font: inherit; text-align: left; }
+.argus-link:hover { color: var(--dsw-alias-bg-brand, #4d6bfe); text-decoration: underline; }
+.argus-selected td { background: var(--dsw-alias-interactive-bg-hover, #0000000a); }
+.argus-pre { max-height: 260px; overflow: auto; font-size: 11px; line-height: 1.5; background: var(--dsw-alias-interactive-bg-hover, #0000000a); border-radius: 6px; padding: 8px; white-space: pre-wrap; word-break: break-all; }

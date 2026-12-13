@@ -1,6 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
+import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { Context, Service } from '@deepseek-ai/cordis'
 import * as argus from '../src/host/index.ts'
 
@@ -138,6 +141,30 @@ test('built-in proxy tools give the agent official argus tools when no manager e
   assert.equal(tools.defs.filter(d => d.name.startsWith('mcp__argus__')).length, 0, 'proxy tools unregistered on disposal')
 })
 
+
+
+test('fs list/preview API serves real directory data (read-only)', async () => {
+  const ctx = await boot({ mock: true })
+  const web = (ctx as any).webServer as WebStub
+  const handler = web.routes[0].handler
+  const dir = mkdtempSync(join(tmpdir(), 'argus-fs-'))
+  writeFileSync(join(dir, 'a.txt'), 'hello argus')
+  mkdirSync(join(dir, 'sub'))
+  const call = async (url: string) => {
+    const res = fakeRes()
+    await handler(fakeReq('GET', url), res)
+    return { status: res.status, value: JSON.parse(res.body || '{}') }
+  }
+  const list = await call('/argus-plugin/api/fs/list?path=' + encodeURIComponent(dir))
+  assert.equal(list.status, 200)
+  assert.equal(list.value.entries.length, 2)
+  assert.equal(list.value.entries[0].is_dir, true, 'dirs first')
+  const prev = await call('/argus-plugin/api/fs/preview?path=' + encodeURIComponent(join(dir, 'a.txt')))
+  assert.equal(prev.value.text, 'hello argus')
+  const missing = await call('/argus-plugin/api/fs/list?path=' + encodeURIComponent(join(dir, 'nope')))
+  assert.equal(missing.status, 404)
+  await shutdown(ctx)
+})
 
 test('Arke tools and API work in mock mode', async () => {
   const ctx = await boot({ mock: true })

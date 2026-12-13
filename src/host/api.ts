@@ -7,6 +7,8 @@ import { OpError, type ArgusStatus } from './types.ts'
 import type { PanelBridge } from './bridge.ts'
 import type { Installer } from './install.ts'
 import { validatePid } from './operations.ts'
+import { readdir, stat, readFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 
 export interface ApiDeps {
   platform: string
@@ -132,6 +134,33 @@ export function createApiHandler(deps: ApiDeps): (req: IncomingMessage, res: Ser
           }
           case '/api/startup':
             return sendJson(res, 200, await deps.bridge.callTool('list_startup_items'))
+          case '/api/fs/list': {
+            const p = q.get('path') ?? ''
+            if (!p.trim()) throw new OpError('bad-request', 'path must be non-empty')
+            let dirents
+            try { dirents = await readdir(p, { withFileTypes: true }) }
+            catch (e: any) { throw new OpError(e?.code === 'ENOENT' ? 'not-found' : 'access-denied', 'cannot list ' + p + ': ' + (e?.code ?? 'error')) }
+            const entries: any[] = []
+            for (const e of dirents.slice(0, 2000)) {
+              let size: number | null = null
+              let mtime: number | null = null
+              try { const st = await stat(join(p, e.name)); size = st.size; mtime = st.mtimeMs } catch { /* unreadable child */ }
+              entries.push({ name: e.name, is_dir: e.isDirectory(), size, mtime })
+            }
+            entries.sort((a, b) => (a.is_dir === b.is_dir) ? a.name.localeCompare(b.name) : (a.is_dir ? -1 : 1))
+            return sendJson(res, 200, { path: p, parent: dirname(p), entries, truncated: dirents.length > 2000 })
+          }
+          case '/api/fs/preview': {
+            const p = q.get('path') ?? ''
+            if (!p.trim()) throw new OpError('bad-request', 'path must be non-empty')
+            let st
+            try { st = await stat(p) } catch (e: any) { throw new OpError(e?.code === 'ENOENT' ? 'not-found' : 'access-denied', 'cannot stat ' + p) }
+            if (st.isDirectory()) throw new OpError('bad-request', 'path is a directory')
+            if (st.size > 512 * 1024) return sendJson(res, 200, { tooLarge: true, size: st.size })
+            const buf = await readFile(p)
+            if (buf.includes(0)) return sendJson(res, 200, { binary: true, size: st.size })
+            return sendJson(res, 200, { text: buf.toString('utf8'), size: st.size })
+          }
           case '/api/arke/status':
             return sendJson(res, 200, await deps.arke.status())
           case '/api/arke/state':
@@ -185,7 +214,7 @@ export function createApiHandler(deps: ApiDeps): (req: IncomingMessage, res: Ser
       const isOp = err instanceof OpError
       const state = (err as any)?.state
       const code = isOp ? (err as OpError).code : state ? 'engine-' + state : 'internal'
-      sendJson(res, isOp ? 400 : 502, { error: { code, message: err instanceof Error ? err.message : String(err) } })
+      sendJson(res, isOp ? (code === 'not-found' ? 404 : 400) : 502, { error: { code, message: err instanceof Error ? err.message : String(err) } })
     }
   }
 }
