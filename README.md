@@ -21,6 +21,19 @@ Captured in the real DSH web GUI (0.2.2-rc.5) with the mock engine; the real-eng
 
 ![Argus processes tab](assets/screenshots/argus-processes.png)
 
+## DSH version compatibility
+
+Declared range: `engines.dsh: ">=0.2.0-0 <0.3.0-0"` — every 0.2.x release including alpha/rc prereleases; 0.1.x and older, and 0.3.x (including the published 0.3.0-alpha/rc), are excluded. The range is enforced at install time and profile startup.
+
+| DSH version | Status |
+|---|---|
+| 0.2.2-rc.5 | fully verified: install, host runtime, real GUI panel flow, Windows real-engine E2E |
+| 0.2.3-alpha.4 | install/manifest level verified (engines accepted, platform gate correct) |
+| other 0.2.x | in declared range; uses only the stable 0.2.x plugin surface (tools/mcpManager/webServer/inject/effect + client module-loader contract) |
+| 0.3.0-alpha.1 / 0.3.0-rc.1 | excluded by the range; the installer offers an explicit `allow-version ... --accept-risk` override (untested territory) |
+
+Activation is Windows-only (`dsh.bundle.platforms: ["win32"]`) regardless of version. When 0.3.0 ships, compatibility will be re-verified and the range bumped.
+
 ## Requirements
 
 - Windows 10 22H2 (19045)+ or Windows 11, x64 or ARM64 (the bundle declares `platforms: ["win32"]`; other platforms show it as unsupported).

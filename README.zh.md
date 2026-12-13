@@ -21,6 +21,19 @@
 
 ![Argus 进程页](assets/screenshots/argus-processes.png)
 
+## DSH 版本兼容
+
+声明范围：`engines.dsh: ">=0.2.0-0 <0.3.0-0"`——覆盖全部 0.2.x（含 alpha/rc 预发布）；排除 0.1.x 及更早、以及 0.3.x（含已发布的 0.3.0-alpha/rc）。范围在安装与 profile 启动时强制检查。
+
+| DSH 版本 | 状态 |
+|---|---|
+| 0.2.2-rc.5 | 完整验证：安装、host 运行时、真实 GUI 面板闭环、Windows 真实引擎 E2E |
+| 0.2.3-alpha.4 | 安装/manifest 级验证（engines 通过、平台门控正确） |
+| 其他 0.2.x | 在声明范围内；仅使用 0.2.x 稳定插件面（tools/mcpManager/webServer/inject/effect + 客户端 module-loader 契约） |
+| 0.3.0-alpha.1 / 0.3.0-rc.1 | 被范围排除；安装器提供显式 `allow-version ... --accept-risk` 越权选项（未测试领域） |
+
+激活仅限 Windows（`dsh.bundle.platforms: ["win32"]`），与版本无关。0.3.0 正式版发布后将重新验证并放宽范围。
+
 ## 环境要求
 
 - Windows 10 22H2（19045）+ 或 Windows 11，x64 / ARM64（bundle 声明 `platforms: ["win32"]`，其他平台显示为不支持）。
