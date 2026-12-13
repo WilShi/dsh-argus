@@ -7,6 +7,14 @@ const pkg = JSON.parse(readFileSync('package.json', 'utf8'))
 const commit = execSync('git rev-parse HEAD').toString().trim()
 if (!/^[0-9a-f]{40}$/.test(commit)) throw new Error('HEAD is not a 40-hex commit: ' + commit)
 
+// Prefer the npm source once the exact version is live on the registry;
+// fall back to the pinned git commit while publication is pending.
+let source = { type: 'git', url: 'https://github.com/WilShi/dsh-argus', commit }
+try {
+  const reg = execSync('npm view ' + pkg.name + '@' + pkg.version + ' version', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim()
+  if (reg === pkg.version) source = { type: 'npm' }
+} catch { /* not published yet */ }
+
 const index = {
   format: 1,
   title: { en: 'Argus for DSH', zh: 'Argus for DSH' },
@@ -34,7 +42,7 @@ const index = {
         {
           version: pkg.version,
           publishTimestamp: Math.floor(Date.now() / 1000),
-          source: { type: 'git', url: 'https://github.com/WilShi/dsh-argus', commit },
+          source,
           engines: { dsh: pkg.engines.dsh },
         },
       ],
