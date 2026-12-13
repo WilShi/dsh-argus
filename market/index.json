@@ -16,7 +16,7 @@
         "zh": "Argus for DSH"
       },
       "description": {
-        "en": "Argus Windows task manager integration for DeepSeek Harness: live system panel inside DSH, agent diagnostics over Argus MCP, confirmation-gated operations.",
+        "en": "Argus + Arke Windows tools for DeepSeek Harness: in-DSH system monitor and file-explorer panels, agent diagnostics and whole-computer search over official local APIs, confirmation-gated operations.",
         "zh": "把 Argus（Rust 编写的 Windows 任务管理器）接入 DSH：侧栏实时系统面板、Agent 诊断（官方 MCP）、确认闸门操作。"
       },
       "icon": "icons/argus.svg",
@@ -36,12 +36,12 @@
         ]
       },
       "dist-tags": {
-        "latest": "0.2.1"
+        "latest": "0.3.0"
       },
       "versions": [
         {
-          "version": "0.2.1",
-          "publishTimestamp": 1797174455,
+          "version": "0.3.0",
+          "publishTimestamp": 1797175954,
           "source": {
             "type": "npm"
           },
