@@ -137,9 +137,11 @@ export class ArkeProvisioner {
       if (!relRes.ok) throw new OpError('release-fetch-failed', 'GitHub API ' + relRes.status)
       const rel = await relRes.json()
       const arch = process.arch === 'arm64' ? 'arm64' : 'x64'
-      const suffix = arch === 'arm64' ? '-arm64.exe' : '.exe'
+      const ver = String(rel.tag_name ?? '').replace(/^v/, '')
+      const wanted = arch === 'arm64' ? 'arke-' + ver + '-arm64.exe' : 'arke-' + ver + '.exe'
       const assets: any[] = rel.assets ?? []
-      const asset = assets.find(a => typeof a?.name === 'string' && a.name.startsWith('arke-') && a.name.endsWith(suffix) && !a.name.includes('setup'))
+      const asset = assets.find(a => a?.name === wanted)
+        ?? assets.find(a => typeof a?.name === 'string' && a.name.startsWith('arke-') && a.name.endsWith('.exe') && !a.name.includes('setup') && (arch === 'arm64') === a.name.includes('arm64'))
       const sumAsset = asset && assets.find(a => a.name === asset.name + '.sha256')
       if (!asset || !sumAsset) throw new OpError('no-asset', 'no portable ' + arch + ' asset with sha256 in latest Arke release')
       this.progress = { phase: 'downloading', detail: asset.name }
