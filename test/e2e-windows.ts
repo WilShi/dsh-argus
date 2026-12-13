@@ -211,9 +211,15 @@ async function main(): Promise<void> {
   assert.ok(!cmds.commands.some((c: any) => ['delete', 'paste', 'new_folder', 'undo'].includes(c.id)), 'file-changing commands excluded')
   const opened = await arkeCall(arkeExe, { cmd: 'open', path: 'C:\\Windows' })
   assert.equal(opened.ok, true, 'arke open accepted')
-  await sleep(3000)
-  const arState = await arkeCall(arkeExe, { cmd: 'state', selection: false })
-  const folders = (arState.windows ?? []).flatMap((w: any) => (w.tabs ?? []).flatMap((tb: any) => (tb.panes ?? []).map((p: any) => p.location)))
+  let arState: any = null
+  let folders: any[] = []
+  for (let i = 0; i < 15; i++) {
+    await sleep(3000)
+    arState = await arkeCall(arkeExe, { cmd: 'state', selection: false })
+    folders = (arState.windows ?? []).flatMap((w: any) => (w.tabs ?? []).flatMap((tb: any) => (tb.panes ?? []).map((p: any) => p.location)))
+    if (folders.some((l: any) => l.kind === 'folder' && String(l.path).toLowerCase().includes('windows'))) break
+  }
+  console.log('arke state locations:', JSON.stringify(folders))
   assert.ok(folders.some((l: any) => l.kind === 'folder' && String(l.path).toLowerCase().includes('windows')), 'arke state shows opened folder')
   try {
     const hits = await arkeCall(arkeExe, { cmd: 'search', query: 'windows', limit: 5, scope: 'computer' })
