@@ -205,6 +205,7 @@ async function main(): Promise<void> {
   const arkeProv = new ArkeProvisioner({ platform: 'win32', mock: false, env: process.env as any })
   const arkeExe = findArke('win32', process.env as any) ?? await arkeProv.run()
   console.log('arke exe:', arkeExe)
+  await sleep(5000)
   const cmds = await arkeCall(arkeExe, { cmd: 'commands' })
   assert.ok(Array.isArray(cmds.commands) && cmds.commands.length > 0, 'arke commands list')
   assert.ok(!cmds.commands.some((c: any) => ['delete', 'paste', 'new_folder', 'undo'].includes(c.id)), 'file-changing commands excluded')

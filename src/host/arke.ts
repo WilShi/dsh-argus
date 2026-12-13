@@ -41,8 +41,25 @@ export class ArkeError extends Error {
   constructor(public code: string, message: string) { super(message); this.name = 'ArkeError' }
 }
 
-/** One Integration API call through the command line channel. */
-export function arkeCall(exe: string, request: Record<string, unknown>, timeoutMs = 20_000): Promise<any> {
+/** One Integration API call through the command line channel. Transient
+ * spawn failures (e.g. first-run antivirus scan of a fresh executable) are
+ * retried with backoff before surfacing. */
+export async function arkeCall(exe: string, request: Record<string, unknown>, timeoutMs = 20_000): Promise<any> {
+  let lastErr: Error | null = null
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      return await arkeCallOnce(exe, request, timeoutMs)
+    } catch (err) {
+      lastErr = err instanceof Error ? err : new Error(String(err))
+      const code = (err as any)?.code
+      if (code !== 'spawn-failed' || attempt === 2) throw lastErr
+      await new Promise(r => setTimeout(r, 2500 * (attempt + 1)))
+    }
+  }
+  throw lastErr
+}
+
+function arkeCallOnce(exe: string, request: Record<string, unknown>, timeoutMs: number): Promise<any> {
   return new Promise((resolve, reject) => {
     let child: ReturnType<typeof spawn>
     try {
