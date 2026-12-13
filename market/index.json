@@ -41,11 +41,9 @@
       "versions": [
         {
           "version": "0.1.0",
-          "publishTimestamp": 1797133481,
+          "publishTimestamp": 1797133666,
           "source": {
-            "type": "git",
-            "url": "https://github.com/WilShi/dsh-argus",
-            "commit": "f3444d69cf8fc8a9cd0e020b0c5a65487bd1977f"
+            "type": "npm"
           },
           "engines": {
             "dsh": ">=0.2.0-0 <0.3.0-0"
