@@ -1,6 +1,6 @@
-# Argus for DSH (dsh-argus)
+# Argus + Arke for DSH (dsh-argus)
 
-Bring **[Argus](https://github.com/Ray-lea/Argus)** — the Rust-built Windows task manager — into **[DeepSeek Harness](https://www.deepseek.com/en/harness)**: a live system panel inside the DSH sidebar, agent diagnostics over the official Argus MCP protocol, and confirmation-gated operations.
+Bring **[Argus](https://github.com/Ray-lea/Argus)** (Rust Windows task manager) and **[Arke](https://github.com/Koimsurai/Arke)** (Rust Windows file explorer) into **[DeepSeek Harness](https://www.deepseek.com/en/harness)**: live system and file panels inside DSH, agent diagnostics over the official Argus MCP protocol and Arke Integration API v1, whole-computer search, and confirmation-gated operations.
 
 > Status: **Stage 1 (companion integration)**. The panel and agent talk to the *real* Argus engine through its documented, read-only MCP bridge; write operations run through an allowlisted, confirmation-gated executor. Stage 2 (forked headless engine + full in-DSH replica UI) is planned in [ROADMAP.md](ROADMAP.md).
 
@@ -20,6 +20,12 @@ Captured in the real DSH web GUI (0.2.2-rc.5) with the mock engine; the real-eng
 | ![Argus overview panel](assets/screenshots/argus-panel-overview.png) | ![Confirmation dialog](assets/screenshots/argus-confirm-dialog.png) |
 
 ![Argus processes tab](assets/screenshots/argus-processes.png)
+
+## Arke integration (v0.3.0+)
+
+- Left-nav **Arke** row + global panel + right-sidebar tab: whole-computer search over the Arke index (ext:/size:/dm: syntax), current window/tab/pane state, open-in-Arke actions.
+- Agent tools: arke_status, arke_state, arke_search, arke_open, arke_commands, arke_run, arke_provision.
+- Arke is auto-provisioned from official releases at first activation (per-asset SHA-256 verified); not vendored to keep the package lean. Its Integration API is local-only, needs no toggle, and exposes no file-changing commands by design.
 
 ## DSH version compatibility
 

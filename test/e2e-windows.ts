@@ -196,6 +196,28 @@ async function main(): Promise<void> {
     try { victim.kill() } catch { /* already gone */ }
   }
 
+
+  console.log('step 5.7: Arke integration API against the real engine')
+  const { ArkeProvisioner, findArke, arkeCall } = await import('../src/host/arke.ts')
+  const arkeProv = new ArkeProvisioner({ platform: 'win32', mock: false, env: process.env as any })
+  const arkeExe = findArke('win32', process.env as any) ?? await arkeProv.run()
+  console.log('arke exe:', arkeExe)
+  const cmds = await arkeCall(arkeExe, { cmd: 'commands' })
+  assert.ok(Array.isArray(cmds.commands) && cmds.commands.length > 0, 'arke commands list')
+  assert.ok(!cmds.commands.some((c: any) => ['delete', 'paste', 'new_folder', 'undo'].includes(c.id)), 'file-changing commands excluded')
+  const opened = await arkeCall(arkeExe, { cmd: 'open', path: 'C:\\Windows' })
+  assert.equal(opened.ok, true, 'arke open accepted')
+  await sleep(3000)
+  const arState = await arkeCall(arkeExe, { cmd: 'state', selection: false })
+  const folders = (arState.windows ?? []).flatMap((w: any) => (w.tabs ?? []).flatMap((tb: any) => (tb.panes ?? []).map((p: any) => p.location)))
+  assert.ok(folders.some((l: any) => l.kind === 'folder' && String(l.path).toLowerCase().includes('windows')), 'arke state shows opened folder')
+  try {
+    const hits = await arkeCall(arkeExe, { cmd: 'search', query: 'windows', limit: 5, scope: 'computer' })
+    console.log('arke search hits:', (hits.hits ?? []).length)
+  } catch (e: any) {
+    console.log('arke search unavailable (index building):', e.code)
+  }
+
   console.log('step 6: cleanup')
   await new Promise<void>(resolve => {
     const k = spawn('taskkill', ['/IM', 'argus.exe', '/F'], { windowsHide: true, stdio: 'ignore' })

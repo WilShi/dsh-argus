@@ -11,6 +11,8 @@ export interface ArgusConfig {
   mock?: boolean
   /** Dev/test only: allow the mcp-client fallback path on any platform. */
   forceMcpClient?: boolean
+  /** Explicit path to arke.exe. Empty = auto-detect. */
+  arkePath?: string
 }
 
 export interface ToolRunContext { signal: AbortSignal }
@@ -75,6 +77,7 @@ export interface ArgusStatus {
   operationsAvailable: boolean
   notices: string[]
   engineSource: 'bundled' | 'official' | 'user' | 'none'
+  arke: { installed: string | null; progress: InstallProgress }
 }
 
 export class OpError extends Error {

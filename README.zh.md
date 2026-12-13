@@ -1,4 +1,4 @@
-# Argus for DSH（dsh-argus）
+# Argus + Arke for DSH（dsh-argus）
 
 把 **[Argus](https://github.com/Ray-lea/Argus)**（Rust 编写的 Windows 任务管理器）接入 **[DeepSeek Harness](https://www.deepseek.com/en/harness)**：DSH 侧栏内的实时系统面板、基于官方 Argus MCP 协议的 Agent 诊断、带确认闸门的系统操作。
 
@@ -20,6 +20,12 @@
 | ![Argus 概览面板](assets/screenshots/argus-panel-overview.png) | ![确认对话框](assets/screenshots/argus-confirm-dialog.png) |
 
 ![Argus 进程页](assets/screenshots/argus-processes.png)
+
+## Arke 集成（v0.3.0+）
+
+- 左导航 **Arke** 行 + 全局面板 + 右侧栏标签：基于 Arke 索引的全盘搜索（ext:/size:/dm: 语法）、当前窗口/标签/pane 状态、在 Arke 中打开。
+- Agent 工具：arke_status、arke_state、arke_search、arke_open、arke_commands、arke_run、arke_provision。
+- Arke 首次激活自动从官方 Release 部署（单文件 SHA-256 校验）；为控制包体积不内置。其集成接口仅本机、无需开关、按设计不提供改文件操作。
 
 ## DSH 版本兼容
 

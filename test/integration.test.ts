@@ -138,6 +138,34 @@ test('built-in proxy tools give the agent official argus tools when no manager e
   assert.equal(tools.defs.filter(d => d.name.startsWith('mcp__argus__')).length, 0, 'proxy tools unregistered on disposal')
 })
 
+
+test('Arke tools and API work in mock mode', async () => {
+  const ctx = await boot({ mock: true })
+  const tools = (ctx as any).tools as ToolsStub
+  const names = tools.defs.map(d => d.name)
+  for (const n of ['arke_status', 'arke_state', 'arke_search', 'arke_open', 'arke_commands', 'arke_run', 'arke_provision']) {
+    assert.ok(names.includes(n), n)
+  }
+  const web = (ctx as any).webServer as WebStub
+  const handler = web.routes[0].handler
+  const call = async (method: string, url: string, body?: unknown) => {
+    const res = fakeRes()
+    await handler(fakeReq(method, url, body), res)
+    return { status: res.status, value: JSON.parse(res.body || '{}') }
+  }
+  const search = await call('GET', '/argus-plugin/api/arke/search?q=report')
+  assert.equal(search.status, 200)
+  assert.ok(Array.isArray(search.value.hits) && search.value.hits.length > 0)
+  const open = await call('POST', '/argus-plugin/api/arke/open', { path: 'D:\\Work' })
+  assert.equal(open.status, 200)
+  assert.equal(open.value.ok, true)
+  const bad = await call('GET', '/argus-plugin/api/arke/search?q=')
+  assert.equal(bad.status, 400)
+  const status = await call('GET', '/argus-plugin/api/arke/status')
+  assert.ok(status.value.installed)
+  await shutdown(ctx)
+})
+
 test('non-Windows without mock: unsupported engine, no MCP registration, tools still present', async () => {
   const ctx = await boot({})
   const web = (ctx as any).webServer as WebStub

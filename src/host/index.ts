@@ -17,6 +17,8 @@ import { createOpsService } from './ops-service.ts'
 import { createApiHandler } from './api.ts'
 import { registerArgusTools } from './tools.ts'
 import { registerArgusProxyTools } from './proxy-tools.ts'
+import { registerArkeTools } from './tools.ts'
+import { findArke, arkeManagedDir, ArkeProvisioner, arkeCall, mockArkeCall, type ArkeDetectEnv } from './arke.ts'
 import { OpError, type ArgusConfig, type ArgusStatus, type EngineState } from './types.ts'
 
 export const name = 'dsh-argus'
@@ -41,6 +43,17 @@ export function apply(ctx: Context, config: ArgusConfig = {}): void {
     mock ? [MOCK_SERVER] : ['--mcp'],
   )
   const nonces = new NonceStore()
+  const arkeEnv = env as ArkeDetectEnv
+  let arkePath: string | null = mock ? join(arkeManagedDir(arkeEnv), 'arke.exe') : findArke(platform, arkeEnv, config.arkePath)
+  const arkeProvisioner = new ArkeProvisioner({
+    platform, mock, env: arkeEnv,
+    onProvisioned: () => { arkePath = mock ? join(arkeManagedDir(arkeEnv), 'arke.exe') : findArke(platform, arkeEnv, config.arkePath) },
+  })
+  const arkeApi = async (cmd: string, params: Record<string, unknown> = {}): Promise<any> => {
+    if (mock) return mockArkeCall({ cmd, ...params })
+    if (!arkePath) throw new OpError('arke-not-installed', 'Arke is not provisioned yet')
+    return await arkeCall(arkePath, { cmd, ...params })
+  }
   const mcpState: { registered: boolean; reason?: string; via?: 'manager' | 'proxy' } = { registered: false }
   let mcpDispose: (() => void) | null = null
   let mcpCtx: Context | null = null
@@ -137,6 +150,7 @@ export function apply(ctx: Context, config: ArgusConfig = {}): void {
       operationsAvailable: mock || platform === 'win32',
       notices: preseeded ? ['aiAccessPreseeded'] : [],
       engineSource: installer.lastSource ?? (argusPath ? 'user' : 'none'),
+      arke: { installed: arkePath, progress: arkeProvisioner.progress },
     }
   }
 
@@ -149,6 +163,12 @@ export function apply(ctx: Context, config: ArgusConfig = {}): void {
     steps: ['install', 'enable-ai-access', 'launch'],
     aiAccessPath: 'Argus Settings > AI access > Allow AI client access',
     privacyNote: 'Argus data queried by the agent is sent to the model service. Argus anonymizes user folders, but process and path names still reveal installed software.',
+  })
+
+  registerArkeTools(ctx, {
+    call: arkeApi,
+    provision: () => arkeProvisioner.run(),
+    status: async () => ({ installed: arkePath, progress: arkeProvisioner.progress }),
   })
 
   registerArgusTools(ctx, {
@@ -169,6 +189,7 @@ export function apply(ctx: Context, config: ArgusConfig = {}): void {
       platform, mock, getStatus, bridge, installer, launch,
       install: ch => installer.run(ch as InstallChannel),
       ops,
+      arke: { call: arkeApi, provision: () => arkeProvisioner.run(), status: async () => ({ installed: arkePath, progress: arkeProvisioner.progress }) },
     })
     routeDispose = ws.register({ kind: 'prefix', path: '/argus-plugin', handler, auth: 'required' })
   }
@@ -184,6 +205,10 @@ export function apply(ctx: Context, config: ArgusConfig = {}): void {
     if (platform === 'win32' && !mock && !argusPath) {
       // Out-of-the-box: place the vendored engine (or download on ARM64).
       void installer.run('auto').catch(() => undefined)
+    }
+    if (platform === 'win32' && !mock && !arkePath) {
+      // Arke is auto-provisioned from official releases (checksum-verified).
+      void arkeProvisioner.run().catch(() => undefined)
     }
     if (platform === 'win32' && !mock && argusPath && autoLaunch) {
       void launch(true).catch(() => undefined)

@@ -3,6 +3,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { defineStore } from '@deepseek-ai/dsh-client-store'
 import { ArgusPanel, ArgusTabTitle, ArgusIcon, ArgusGlobalPage } from './ArgusPanel.tsx'
+import { ArkePanel, ArkeTabTitle, ArkeIcon, ArkeGlobalPage } from './ArkePanel.tsx'
 import { zh, en } from './locales.ts'
 import panelCss from './panel.css'
 
@@ -60,6 +61,29 @@ export function apply(ctx: Context): void {
     store: defineStore({ init: () => ({}), actions: {} }),
     inject: () => ({ t }),
   }, ArgusGlobalPage)), 'dsh-argus.mainpanel')
+  // Arke: second left-nav row + global panel + right-sidebar tab.
+  const ARKE_ID = 'dsh-arke'
+  ctx.effect(() => slots.inject('sidebar.panellist', () => slots.register({
+    name: 'sidebar.panellist', id: ARKE_ID as never, order: 21, label: () => t('arkeTitle'), locale: NS,
+  }, ArkeIcon)), 'dsh-arke.navrow')
+  ctx.effect(() => slots.inject('main', () => slots.register({
+    name: 'main', key: ARKE_ID as never, locale: NS,
+    store: defineStore({ init: () => ({}), actions: {} }),
+    inject: () => ({ t }),
+  }, ArkeGlobalPage)), 'dsh-arke.mainpanel')
+  ctx.effect(() => tabs.register({
+    id: ARKE_ID, kind: 'arke', multiple: false, priority: 'builtin',
+    title: () => t('arkeTitle'),
+    guide: [{ id: 'open', order: 41, title: () => t('arkeTitle'), description: () => t('arkeGuideDesc'), icon: ArkeIcon }],
+  }), 'dsh-arke.type')
+  const arkeInject = (sessionId: unknown) => ({ sessionId, t })
+  ctx.effect(() => slots.inject('sidebar.right.pane.tab', () => slots.register(
+    { name: 'sidebar.right.pane.tab', key: ARKE_ID, locale: NS, inject: arkeInject }, ArkePanel,
+  )), 'dsh-arke.body')
+  ctx.effect(() => slots.inject('sidebar.right.pane.tab.title', () => slots.register(
+    { name: 'sidebar.right.pane.tab.title', key: ARKE_ID, locale: NS, inject: arkeInject }, ArkeTabTitle,
+  )), 'dsh-arke.title')
+
   if (shortcuts) {
     ctx.effect(() => shortcuts.register({
       id: 'argus.open', label: () => t('openArgus'),

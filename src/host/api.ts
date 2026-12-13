@@ -17,6 +17,7 @@ export interface ApiDeps {
   launch: (hidden: boolean) => Promise<void>
   install: (channel: string) => Promise<string>
   ops: { propose: (body: any) => Promise<any>; confirm: (nonce: string) => Promise<any> }
+  arke: { call: (cmd: string, params?: Record<string, unknown>) => Promise<any>; provision: () => Promise<string>; status: () => Promise<any> }
 }
 
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1'])
@@ -131,6 +132,17 @@ export function createApiHandler(deps: ApiDeps): (req: IncomingMessage, res: Ser
           }
           case '/api/startup':
             return sendJson(res, 200, await deps.bridge.callTool('list_startup_items'))
+          case '/api/arke/status':
+            return sendJson(res, 200, await deps.arke.status())
+          case '/api/arke/state':
+            return sendJson(res, 200, await deps.arke.call('state', q.get('selection') === '0' ? { selection: false } : {}))
+          case '/api/arke/commands':
+            return sendJson(res, 200, await deps.arke.call('commands'))
+          case '/api/arke/search': {
+            const query = q.get('q') ?? ''
+            if (!query.trim()) throw new OpError('bad-request', 'q must be non-empty')
+            return sendJson(res, 200, await deps.arke.call('search', { query, limit: clampInt(q.get('limit'), 50, 1, 1000), scope: 'computer' }))
+          }
           default:
             return sendJson(res, 404, { error: { code: 'not-found', message: 'unknown route ' + route } })
         }
@@ -151,6 +163,18 @@ export function createApiHandler(deps: ApiDeps): (req: IncomingMessage, res: Ser
             return sendJson(res, 200, await deps.ops.propose(body))
           case '/api/operations/confirm':
             return sendJson(res, 200, await deps.ops.confirm(String(body.nonce ?? '')))
+          case '/api/arke/open': {
+            const path = String(body.path ?? '')
+            if (!path.trim()) throw new OpError('bad-request', 'path must be non-empty')
+            return sendJson(res, 200, await deps.arke.call('open', { path, ...(body.new_tab ? { new_tab: true } : {}), ...(Array.isArray(body.select) ? { select: body.select } : {}) }))
+          }
+          case '/api/arke/run': {
+            const id = String(body.id ?? '')
+            if (!id.trim()) throw new OpError('bad-request', 'id must be non-empty')
+            return sendJson(res, 200, await deps.arke.call('run', { id }))
+          }
+          case '/api/arke/provision':
+            return sendJson(res, 200, { ok: true, path: await deps.arke.provision() })
           default:
             return sendJson(res, 404, { error: { code: 'not-found', message: 'unknown route ' + route } })
         }

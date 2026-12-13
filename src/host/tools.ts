@@ -78,3 +78,87 @@ export function registerArgusTools(ctx: Context, deps: ToolDeps): void {
   tools.register(setupTool)
   tools.register(operateTool)
 }
+
+/** Arke Integration API v1 tools (read-only file surface by Arke's design). */
+export interface ArkeToolDeps {
+  call: (cmd: string, params?: Record<string, unknown>) => Promise<any>
+  provision: () => Promise<string>
+  status: () => Promise<{ installed: string | null; progress: unknown }>
+}
+
+export function registerArkeTools(ctx: Context, deps: ArkeToolDeps): void {
+  const tools = ctx.tools
+  if (!tools) return
+  const render = (_args: unknown, value: any) => [{ type: 'text' as const, text: JSON.stringify(value, null, 1) }]
+  const objOut = { schema: { type: 'object' }, render }
+
+  tools.register({
+    name: 'arke_status',
+    description: 'Arke (Windows file explorer) provisioning status on this machine: installed path and provision progress. Read-only.',
+    parameters: { type: 'object', properties: {}, additionalProperties: false },
+    output: objOut,
+    execute: async () => await deps.status(),
+    timeoutMs: 15_000,
+  })
+  tools.register({
+    name: 'arke_state',
+    description: 'What Arke currently shows: every window, its tabs and panes, each pane location (folder path / remote url / search query) and selected item paths. Read-only. Use selection=false for folder-only queries.',
+    parameters: { type: 'object', properties: { selection: { type: 'boolean', description: 'include selected paths; default true' } }, additionalProperties: false },
+    output: objOut,
+    execute: async (args: any) => await deps.call('state', args?.selection === false ? { selection: false } : {}),
+    timeoutMs: 25_000,
+  })
+  tools.register({
+    name: 'arke_search',
+    description: 'Search the whole computer using the Arke index (same syntax as its This PC search: words plus ext:pdf, size:>10mb, dm:today filters). Returns hits with path, is_dir, size. Requires a running Arke with a built index; replies unavailable otherwise. Read-only.',
+    parameters: { type: 'object', properties: { query: { type: 'string', description: 'search query, non-empty' }, limit: { type: 'integer', minimum: 1, maximum: 1000 } }, required: ['query'], additionalProperties: false },
+    output: objOut,
+    execute: async (args: any) => {
+      const query = String(args?.query ?? '')
+      if (!query.trim()) throw new Error('query must be non-empty')
+      return await deps.call('search', { query, limit: args?.limit ?? 50, scope: 'computer' })
+    },
+    timeoutMs: 30_000,
+  })
+  tools.register({
+    name: 'arke_open',
+    description: 'Open a folder, drive, share or file path in Arke (a file opens its folder with the file selected). Brings the Arke window to front; starts Arke if needed. Does not change files.',
+    parameters: { type: 'object', properties: { path: { type: 'string', description: 'full path' }, new_tab: { type: 'boolean' }, select: { type: 'array', items: { type: 'string' }, description: 'item names to select' } }, required: ['path'], additionalProperties: false },
+    output: objOut,
+    execute: async (args: any) => {
+      const path = String(args?.path ?? '')
+      if (!path.trim()) throw new Error('path must be non-empty')
+      return await deps.call('open', { path, ...(args?.new_tab ? { new_tab: true } : {}), ...(Array.isArray(args?.select) ? { select: args.select } : {}) })
+    },
+    timeoutMs: 25_000,
+  })
+  tools.register({
+    name: 'arke_commands',
+    description: 'List the command-palette command ids and names Arke accepts for arke_run. File-changing commands are never listed (Arke forbids them).',
+    parameters: { type: 'object', properties: {}, additionalProperties: false },
+    output: objOut,
+    execute: async () => await deps.call('commands'),
+    timeoutMs: 25_000,
+  })
+  tools.register({
+    name: 'arke_run',
+    description: 'Run an Arke command-palette command by id in the active pane (ids from arke_commands). Arke rejects file-changing commands with not_allowed. Some commands bring the window to front.',
+    parameters: { type: 'object', properties: { id: { type: 'string', description: 'command id from arke_commands' } }, required: ['id'], additionalProperties: false },
+    output: objOut,
+    execute: async (args: any) => {
+      const id = String(args?.id ?? '')
+      if (!id.trim()) throw new Error('id must be non-empty')
+      return await deps.call('run', { id })
+    },
+    timeoutMs: 25_000,
+  })
+  tools.register({
+    name: 'arke_provision',
+    description: 'Download and place the official Arke portable executable (SHA-256 verified) if not installed yet. Normally happens automatically at plugin activation; use this to retry after a failure.',
+    parameters: { type: 'object', properties: {}, additionalProperties: false },
+    output: objOut,
+    execute: async () => ({ ok: true, path: await deps.provision() }),
+    timeoutMs: 300_000,
+  })
+}
+

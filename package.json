@@ -1,7 +1,7 @@
 {
   "name": "dsh-argus",
-  "version": "0.2.1",
-  "description": "Argus Windows task manager integration for DeepSeek Harness: live system panel inside DSH, agent diagnostics over Argus MCP, confirmation-gated operations.",
+  "version": "0.3.0",
+  "description": "Argus + Arke Windows tools for DeepSeek Harness: in-DSH system monitor and file-explorer panels, agent diagnostics and whole-computer search over official local APIs, confirmation-gated operations.",
   "type": "module",
   "main": "lib/index.js",
   "exports": {
