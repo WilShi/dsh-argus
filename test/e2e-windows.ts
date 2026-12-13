@@ -39,7 +39,10 @@ async function fail(msg: string): Promise<never> {
 class ToolsStub extends Service {
   defs: any[] = []
   constructor(ctx: Context) { super(ctx, 'tools') }
-  register(def: any) { this.defs.push(def); return () => {} }
+  register(def: any) {
+    this.defs.push(def)
+    return () => { const i = this.defs.indexOf(def); if (i >= 0) this.defs.splice(i, 1) }
+  }
 }
 class McpStub extends Service {
   registrations: any[] = []
