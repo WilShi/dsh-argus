@@ -36,12 +36,12 @@
         ]
       },
       "dist-tags": {
-        "latest": "0.3.0"
+        "latest": "0.3.1"
       },
       "versions": [
         {
-          "version": "0.3.0",
-          "publishTimestamp": 1797175954,
+          "version": "0.3.1",
+          "publishTimestamp": 1797178380,
           "source": {
             "type": "npm"
           },
