@@ -40,7 +40,7 @@ const result = await build({
   entryPoints: [join(root, 'src/client/index.ts')],
   bundle: true, platform: 'browser', format: 'cjs', target: 'es2022',
   jsx: 'automatic',
-  external: ['react', 'react/jsx-runtime'],
+  external: ['react', 'react/jsx-runtime', '@deepseek-ai/dsh-client-store'],
   loader: { '.css': 'text' },
   define: { 'process.env.NODE_ENV': '"production"' },
   write: false, logLevel: 'info',

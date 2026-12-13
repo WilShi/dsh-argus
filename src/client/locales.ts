@@ -111,6 +111,7 @@ export const zh: Record<string, string> = {
   autoProvision: '插件内置官方 Argus 引擎（x64），首次激活自动落盘并托盘启动；ARM64 自动下载官方版本并校验 SHA256。无需手动下载本体。',
   installNow: '立即部署引擎',
   engineBundled: '引擎随插件内置',
+  openArgus: '打开 Argus',
 }
 
 export const en: Record<string, string> = {
@@ -225,4 +226,5 @@ export const en: Record<string, string> = {
   autoProvision: 'The plugin ships the official Argus engine (x64): first activation places it and launches to tray automatically. On ARM64 it downloads the official release with SHA256 verification. No separate download needed.',
   installNow: 'Provision engine now',
   engineBundled: 'engine bundled with plugin',
+  openArgus: 'Open Argus',
 }

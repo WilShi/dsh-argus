@@ -43,6 +43,11 @@ export function ArgusTabTitle({ t }: PanelProps) {
   return <span className="argus-title"><ArgusIcon />{t('title')}</span>
 }
 
+/** Global left-nav panel body: same panel, session-independent. */
+export function ArgusGlobalPage(props: { t: T }) {
+  return <ArgusPanel t={props.t} />
+}
+
 function Spark({ values }: { values: number[] | null }) {
   if (!values || values.length < 2) return null
   const max = Math.max(...values, 1)
