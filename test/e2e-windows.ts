@@ -5,7 +5,7 @@
  * Run: node --import tsx test/e2e-windows.ts  (Windows only; CI workflow). */
 import { spawn } from 'node:child_process'
 import { mkdir, writeFile, readFile, readdir } from 'node:fs/promises'
-import { existsSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import assert from 'node:assert/strict'
 import { Context, Service } from '@deepseek-ai/cordis'
@@ -209,6 +209,16 @@ async function main(): Promise<void> {
   const cmds = await arkeCall(arkeExe, { cmd: 'commands' })
   assert.ok(Array.isArray(cmds.commands) && cmds.commands.length > 0, 'arke commands list')
   assert.ok(!cmds.commands.some((c: any) => ['delete', 'paste', 'new_folder', 'undo'].includes(c.id)), 'file-changing commands excluded')
+  // Test-only: Arke treats a missing settings file as first run and holds
+  // opens on the welcome page until Get started; seed an empty settings file
+  // so the integration open->state path is exercised (real users keep onboarding).
+  const arkeCfgDir = join(process.env.APPDATA ?? '', 'Arke')
+  const arkeCfg = join(arkeCfgDir, 'settings.json')
+  if (!existsSync(arkeCfg)) {
+    mkdirSync(arkeCfgDir, { recursive: true })
+    writeFileSync(arkeCfg, '{}')
+    console.log('seeded empty Arke settings (test-only, skips welcome hold)')
+  }
   const opened = await arkeCall(arkeExe, { cmd: 'open', path: 'C:\\Windows' })
   assert.equal(opened.ok, true, 'arke open accepted')
   let arState: any = null

@@ -132,6 +132,9 @@ export function ArkePanel({ t }: { t: T }) {
             <button className="argus-btn" disabled={busy || !openPath.trim()} onClick={() => void openInArke(openPath)}>{t('arkeOpen')}</button>
           </div>
         </div>
+        {(state?.windows ?? []).length > 0 && (state.windows).every((w: any) => (w.tabs ?? []).every((tb: any) => (tb.panes ?? []).every((p: any) => p.location?.kind === 'other'))) ? (
+          <div className="argus-card"><div className="argus-note">{t('arkeOnboardingHint')}</div></div>
+        ) : null}
         <div className="argus-note">{t('arkeSafetyNote')}</div>
       </div>
     </div>

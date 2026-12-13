@@ -131,6 +131,7 @@ export const zh: Record<string, string> = {
   arkeNoWindow: 'Arke 暂无打开的窗口',
   arkeOpenPlaceholder: '输入完整路径，如 D:\\Work',
   arkeSafetyNote: 'Arke 集成接口按设计不提供任何改文件操作（删除/移动/粘贴等一律拒绝）。',
+  arkeOnboardingHint: 'Arke 正处于首启欢迎页：请在 Arke 窗口点 Get started 完成引导，之后打开/搜索操作才会生效。',
   size: '大小',
 }
 
@@ -266,5 +267,6 @@ export const en: Record<string, string> = {
   arkeNoWindow: 'No Arke window open',
   arkeOpenPlaceholder: 'Full path, e.g. D:\\Work',
   arkeSafetyNote: 'The Arke integration interface exposes no file-changing operations by design (delete/move/paste are refused).',
+  arkeOnboardingHint: 'Arke is on its first-run welcome page: click Get started in the Arke window; open/search actions take effect afterwards.',
   size: 'Size',
 }
