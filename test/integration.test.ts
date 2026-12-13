@@ -190,6 +190,9 @@ test('Arke tools and API work in mock mode', async () => {
   assert.equal(bad.status, 400)
   const status = await call('GET', '/argus-plugin/api/arke/status')
   assert.ok(status.value.installed)
+  const st = await call('GET', '/argus-plugin/api/status')
+  assert.equal(typeof st.value.hostVersion, 'string')
+  assert.ok(st.value.hostVersion.length > 0, 'hostVersion injected')
   await shutdown(ctx)
 })
 

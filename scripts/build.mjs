@@ -19,6 +19,7 @@ await build({
   outfile: join(root, 'lib/index.js'),
   bundle: true, platform: 'node', format: 'esm', target: 'node22',
   external: ['@deepseek-ai/*'],
+  define: { __PLUGIN_VERSION__: JSON.stringify(pkg.version) },
   logLevel: 'info',
 })
 
@@ -49,7 +50,7 @@ const result = await build({
   jsx: 'automatic',
   external: ['react', 'react/jsx-runtime', '@deepseek-ai/dsh-client-store'],
   loader: { '.css': 'text' },
-  define: { 'process.env.NODE_ENV': '"production"' },
+  define: { 'process.env.NODE_ENV': '"production"', __PLUGIN_VERSION__: JSON.stringify(pkg.version) },
   write: false, logLevel: 'info',
 })
 const body = result.outputFiles[0].text

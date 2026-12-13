@@ -408,6 +408,7 @@ export function ArgusPanel({ t }: PanelProps) {
         </div>
       ) : null}
       <div className="argus-scroll">
+        {status && (status.hostVersion ?? '') !== __PLUGIN_VERSION__ ? <div className="argus-error">{t('restartNeeded')}</div> : null}
         {status?.mock ? <div className="argus-note">{t('mockBanner')}</div> : null}
         {status?.notices?.includes('aiAccessPreseeded') ? <div className="argus-note">{t('noticePreseeded')}</div> : null}
         {error ? <div className="argus-error">{error}</div> : null}

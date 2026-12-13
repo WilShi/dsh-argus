@@ -78,6 +78,7 @@ export interface ArgusStatus {
   notices: string[]
   engineSource: 'bundled' | 'official' | 'user' | 'none'
   arke: { installed: string | null; progress: InstallProgress; source: 'bundled' | 'official' | null }
+  hostVersion: string
 }
 
 export class OpError extends Error {

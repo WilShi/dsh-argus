@@ -3,6 +3,8 @@ declare module '*.css' {
   export default text
 }
 
+declare const __PLUGIN_VERSION__: string
+
 declare module '@deepseek-ai/dsh-client-store' {
   export function defineStore<S, A>(def: { init: () => S; actions: A }): unknown
 }

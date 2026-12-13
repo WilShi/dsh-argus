@@ -42,7 +42,9 @@ export function ArkePanel({ t }: { t: T }) {
   const [preview, setPreview] = useState<any>(null)
   const [selected, setSelected] = useState<string | null>(null)
 
+  const [hostVersion, setHostVersion] = useState<string | null>(null)
   const refresh = useCallback(async () => {
+    try { const s = await get('/status'); setHostVersion(s?.hostVersion ?? '') } catch { setHostVersion(null) }
     try { setStatus(await get('/arke/status')); setError(null) } catch (e) { setError(errorMessage(e)) }
     try { setState(await get('/arke/state', { selection: 0 })) } catch { setState(null) }
   }, [])
@@ -107,6 +109,7 @@ export function ArkePanel({ t }: { t: T }) {
         <button className="argus-btn" onClick={() => void refresh()}>{t('refresh')}</button>
       </div>
       <div className="argus-scroll">
+        {hostVersion !== null && hostVersion !== __PLUGIN_VERSION__ ? <div className="argus-error">{t('restartNeeded')}</div> : null}
         {error ? <div className="argus-error">{error}</div> : null}
         {notice ? <div className="argus-success">{notice}</div> : null}
         {!status?.installed ? (

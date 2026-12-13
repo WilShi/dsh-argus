@@ -151,6 +151,7 @@ export function apply(ctx: Context, config: ArgusConfig = {}): void {
       notices: preseeded ? ['aiAccessPreseeded'] : [],
       engineSource: installer.lastSource ?? (argusPath ? 'user' : 'none'),
       arke: { installed: arkePath, progress: arkeProvisioner.progress, source: arkeProvisioner.lastSource },
+      hostVersion: __PLUGIN_VERSION__,
     }
   }
 
