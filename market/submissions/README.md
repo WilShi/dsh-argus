@@ -9,7 +9,7 @@ Prepared submission payloads and their status. See the root README for what the 
 | awesome-dsh-plugin/awesome-dsh-plugin (human review) | awesome-dsh-plugin.yml | **wait: repo must be >= 1 day old (CI-enforced)**; submit after 2026-12-14 ~01:50 +08 by copying the yml to data/plugins/ (filename per their slug rule) in a one-file PR |
 | dshplugin/dsh-plugin-hub (dsh-plugin.org, issue form + human review) | dsh-plugin-hub-issue.md | **accepted** — issue #1099 closed COMPLETED by maintainer (2026-12-13): listing requirements met, auto-indexed next scan on dsh-plugin.org; in-app Hub needs npm package (published) |
 | bruc3van/awesome-dsh-plugin-pro (self-showcase) | — | not eligible yet: CI requires star > 10 |
-| npm registry | **dsh-argus@0.3.1 published** (latest=0.3.1, Argus + Arke both vendored x64, zero-download; web-auth approvals by maintainer) | index source: npm (verified after registry propagation) |
+| npm registry | **dsh-argus@0.4.0 published** (latest=0.4.0, in-DSH file browse + stale-host banner; web-auth approvals by maintainer) | index source: npm (verified after registry propagation) |
 | Self-published index | ../index.json | live at raw.githubusercontent.com (Discover source) |
 | Upstream Stage 2 proposal (Ray-lea/Argus) | issue text | issue #482 opened (headless engine + local UI channel); awaiting maintainer response |
 
