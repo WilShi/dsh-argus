@@ -204,7 +204,7 @@ async function main(): Promise<void> {
   const { ArkeProvisioner, findArke, arkeCall } = await import('../src/host/arke.ts')
   const arkeProv = new ArkeProvisioner({ platform: 'win32', mock: false, env: process.env as any })
   const arkeExe = findArke('win32', process.env as any) ?? await arkeProv.run()
-  console.log('arke exe:', arkeExe)
+  console.log('arke exe:', arkeExe, 'source:', arkeProv.lastSource)
   await sleep(5000)
   const cmds = await arkeCall(arkeExe, { cmd: 'commands' })
   assert.ok(Array.isArray(cmds.commands) && cmds.commands.length > 0, 'arke commands list')

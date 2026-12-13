@@ -25,7 +25,7 @@ Captured in the real DSH web GUI (0.2.2-rc.5) with the mock engine; the real-eng
 
 - Left-nav **Arke** row + global panel + right-sidebar tab: whole-computer search over the Arke index (ext:/size:/dm: syntax), current window/tab/pane state, open-in-Arke actions.
 - Agent tools: arke_status, arke_state, arke_search, arke_open, arke_commands, arke_run, arke_provision.
-- Arke is auto-provisioned from official releases at first activation (per-asset SHA-256 verified); not vendored to keep the package lean. Its Integration API is local-only, needs no toggle, and exposes no file-changing commands by design.
+- Arke x64 ships inside the plugin (AGPL redistribution with LICENSE + NOTICE, checksum-gated at build and placement): first activation places it with **no download**. ARM64 auto-downloads the official release (per-asset SHA-256 verified). Its Integration API is local-only, needs no toggle, and exposes no file-changing commands by design.
 
 ## DSH version compatibility
 

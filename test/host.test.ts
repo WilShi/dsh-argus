@@ -5,6 +5,9 @@ import { mapRefusal } from '../src/host/refusals.ts'
 import { parseSums, selectAssets, preseedAiAccess, Installer } from '../src/host/install.ts'
 import { candidatePaths, bundledEnginePath } from '../src/host/detect.ts'
 import { mkdtempSync, writeFileSync, existsSync, readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { dirname } from 'node:path'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -85,6 +88,17 @@ test('asset selection picks the right channel and arch', () => {
 
 test('bundled engine resolves from the checkout', () => {
   assert.ok(bundledEnginePath(), 'vendor/argus/argus-x64.exe present')
+})
+
+test('bundled Arke resolves and matches its official checksum', async () => {
+  const { bundledArkePath, ArkeProvisioner } = await import('../src/host/arke.ts')
+  const p = bundledArkePath()
+  assert.ok(p, 'vendor/arke/arke-x64.exe present')
+  const sums = (await readFile(join(dirname(p!), 'SHA256SUMS.txt'), 'utf8')).trim().split(/\s+/)[0].toLowerCase()
+  const actual = createHash('sha256').update(await readFile(p!)).digest('hex')
+  assert.equal(actual, sums)
+  const inst = new ArkeProvisioner({ platform: 'darwin', mock: false, env: {} })
+  assert.equal(inst.resolveChannel(), 'official', 'non-win32 never bundled')
 })
 
 test('preseed enables AI access only on fresh installs', () => {

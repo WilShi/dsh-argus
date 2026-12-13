@@ -5,8 +5,9 @@
  * releases with per-asset SHA-256 verification; not vendored (package size). */
 import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { mkdir, writeFile, readFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { createHash } from 'node:crypto'
 import { OpError, type InstallProgress } from './types.ts'
@@ -33,6 +34,19 @@ export function findArke(platform: string, env: ArkeDetectEnv, configPath?: stri
   if (platform !== 'win32') return null
   for (const p of arkeCandidatePaths(env, configPath)) {
     try { if (existsSync(p)) return p } catch { /* unreadable */ }
+  }
+  return null
+}
+
+
+/** Vendored official Arke executable (x64), same policy as Argus: unmodified
+ * official release asset, AGPL-3.0, checksum-gated at build and placement. */
+export function bundledArkePath(): string | null {
+  for (const rel of ['../vendor/arke/arke-x64.exe', '../../vendor/arke/arke-x64.exe']) {
+    try {
+      const p = fileURLToPath(new URL(rel, import.meta.url))
+      if (existsSync(p)) return p
+    } catch { /* next anchor */ }
   }
   return null
 }
@@ -118,8 +132,15 @@ export interface ArkeProvisionDeps {
 
 export class ArkeProvisioner {
   progress: InstallProgress = { phase: 'idle' }
+  lastSource: 'bundled' | 'official' | null = null
   private running = false
   constructor(private deps: ArkeProvisionDeps) {}
+
+  /** Bundled x64 wins; ARM64 or missing vendor falls back to official download. */
+  resolveChannel(): 'bundled' | 'official' {
+    if (this.deps.platform === 'win32' && process.arch === 'x64' && bundledArkePath()) return 'bundled'
+    return 'official'
+  }
 
   async run(): Promise<string> {
     if (this.running) throw new OpError('install-busy', 'an Arke provision is already running')
@@ -127,10 +148,29 @@ export class ArkeProvisioner {
     try {
       if (this.deps.mock) {
         this.progress = { phase: 'done', detail: 'mock arke' }
+        this.lastSource = 'bundled'
         this.deps.onProvisioned?.()
         return join(arkeManagedDir(this.deps.env), 'arke.exe')
       }
       if (this.deps.platform !== 'win32') throw new OpError('unsupported-platform', 'Arke provision requires Windows')
+      if (this.resolveChannel() === 'bundled') {
+        const src = bundledArkePath()!
+        this.progress = { phase: 'verifying', detail: 'vendored arke-x64.exe' }
+        const sums = await readFile(join(dirname(src), 'SHA256SUMS.txt'), 'utf8')
+        const expected = sums.trim().split(/\s+/)[0].toLowerCase()
+        const buf = await readFile(src)
+        const actual = createHash('sha256').update(buf).digest('hex')
+        if (actual !== expected) throw new OpError('checksum-mismatch', 'vendored Arke checksum mismatch')
+        this.progress = { phase: 'placing' }
+        const dest = arkeManagedDir(this.deps.env)
+        await mkdir(dest, { recursive: true })
+        const destExe = join(dest, 'arke.exe')
+        await writeFile(destExe, buf)
+        this.lastSource = 'bundled'
+        this.progress = { phase: 'done', detail: destExe }
+        this.deps.onProvisioned?.()
+        return destExe
+      }
       const f = this.deps.fetchImpl ?? fetch
       this.progress = { phase: 'fetching-release' }
       const relRes = await f(ARKE_RELEASES_API, { headers: { 'User-Agent': 'dsh-argus-plugin', Accept: 'application/vnd.github+json' } })
@@ -162,6 +202,7 @@ export class ArkeProvisioner {
       const destExe = join(dest, 'arke.exe')
       await writeFile(destExe, buf)
       this.progress = { phase: 'done', detail: destExe }
+      this.lastSource = 'official'
       this.deps.onProvisioned?.()
       return destExe
     } catch (err) {

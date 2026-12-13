@@ -77,7 +77,7 @@ export interface ArgusStatus {
   operationsAvailable: boolean
   notices: string[]
   engineSource: 'bundled' | 'official' | 'user' | 'none'
-  arke: { installed: string | null; progress: InstallProgress }
+  arke: { installed: string | null; progress: InstallProgress; source: 'bundled' | 'official' | null }
 }
 
 export class OpError extends Error {

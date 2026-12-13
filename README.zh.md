@@ -25,7 +25,7 @@
 
 - 左导航 **Arke** 行 + 全局面板 + 右侧栏标签：基于 Arke 索引的全盘搜索（ext:/size:/dm: 语法）、当前窗口/标签/pane 状态、在 Arke 中打开。
 - Agent 工具：arke_status、arke_state、arke_search、arke_open、arke_commands、arke_run、arke_provision。
-- Arke 首次激活自动从官方 Release 部署（单文件 SHA-256 校验）；为控制包体积不内置。其集成接口仅本机、无需开关、按设计不提供改文件操作。
+- Arke x64 随插件内置（AGPL 再分发，附 LICENSE + NOTICE，构建与落盘双重校验和门禁），首次激活**零下载**落盘；ARM64 自动下载官方版本（单文件 SHA-256 校验）。其集成接口仅本机、无需开关、按设计不提供改文件操作。
 
 ## DSH 版本兼容
 

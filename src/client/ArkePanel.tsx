@@ -86,6 +86,7 @@ export function ArkePanel({ t }: { t: T }) {
       <div className="argus-head">
         <h2><ArkeIcon />{t('arkeTitle')}</h2>
         <span className={'argus-badge ' + (status?.installed ? 'ok' : 'warn')}>{status?.installed ? t('arkeInstalled') : t('arkeNotInstalled')}</span>
+        {status?.source === 'bundled' ? <span className="argus-note">{t('arkeBundled')}</span> : null}
         <button className="argus-btn" onClick={() => void refresh()}>{t('refresh')}</button>
       </div>
       <div className="argus-scroll">

@@ -36,6 +36,13 @@ const actualSum = createHash('sha256').update(await readFile(vendored)).digest('
 if (!expectedSum || actualSum !== expectedSum) throw new Error('vendored engine checksum mismatch')
 console.log('vendored engine checksum OK')
 
+// Vendored Arke integrity (same policy).
+const arkeDir = join(root, 'vendor/arke')
+const arkeSums = (await readFile(join(arkeDir, 'SHA256SUMS.txt'), 'utf8')).trim().split(/\s+/)[0].toLowerCase()
+const arkeActual = createHash('sha256').update(await readFile(join(arkeDir, 'arke-x64.exe'))).digest('hex')
+if (arkeActual !== arkeSums) throw new Error('vendored Arke checksum mismatch')
+console.log('vendored Arke checksum OK')
+
 const result = await build({
   entryPoints: [join(root, 'src/client/index.ts')],
   bundle: true, platform: 'browser', format: 'cjs', target: 'es2022',

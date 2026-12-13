@@ -19,12 +19,13 @@ via its official read-only MCP stdio protocol. Dual-face package: host face
 - **Never weaken the safety chain**: loopback-only API, allowlisted operations,
   single-use nonces, no RealTime priority, no shell string interpolation of
   user input (spawn with args arrays only).
-- **Vendored engine policy:** `vendor/argus/` redistributes the unmodified
-  official Argus x64 portable under AGPL-3.0 (LICENSE + NOTICE.md carry version,
-  SHA-256 and corresponding-source URL). Only official release assets; verify
-  checksums at build and placement; never modify the binary; update NOTICE on
-  version bumps. ARM64 and updates use the official download path (SHA256-
-  verified). Plugin code stays MIT and protocol-level; no Argus source copied.
+- **Vendored engine policy:** `vendor/argus/` and `vendor/arke/` redistribute
+  the unmodified official x64 portables (Argus, Arke) under AGPL-3.0 (LICENSE +
+  NOTICE.md carry version, SHA-256 and corresponding-source URL). Only official
+  release assets; verify checksums at build and placement; never modify the
+  binaries; update NOTICE on version bumps. ARM64 and updates use the official
+  download path (SHA256-verified). Plugin code stays MIT and protocol-level; no
+  upstream source copied.
 - **Mock data must always be labeled** (MOCK badge, `simulated` flags). The mock
   server implements the documented refusal strings exactly — keep them in sync
   with Argus docs/guide/settings/ai-access.md when upgrading.

@@ -1,6 +1,6 @@
 {
   "name": "dsh-argus",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Argus + Arke Windows tools for DeepSeek Harness: in-DSH system monitor and file-explorer panels, agent diagnostics and whole-computer search over official local APIs, confirmation-gated operations.",
   "type": "module",
   "main": "lib/index.js",

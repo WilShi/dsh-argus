@@ -150,7 +150,7 @@ export function apply(ctx: Context, config: ArgusConfig = {}): void {
       operationsAvailable: mock || platform === 'win32',
       notices: preseeded ? ['aiAccessPreseeded'] : [],
       engineSource: installer.lastSource ?? (argusPath ? 'user' : 'none'),
-      arke: { installed: arkePath, progress: arkeProvisioner.progress },
+      arke: { installed: arkePath, progress: arkeProvisioner.progress, source: arkeProvisioner.lastSource },
     }
   }
 
@@ -168,7 +168,7 @@ export function apply(ctx: Context, config: ArgusConfig = {}): void {
   registerArkeTools(ctx, {
     call: arkeApi,
     provision: () => arkeProvisioner.run(),
-    status: async () => ({ installed: arkePath, progress: arkeProvisioner.progress }),
+    status: async () => ({ installed: arkePath, progress: arkeProvisioner.progress, source: arkeProvisioner.lastSource }),
   })
 
   registerArgusTools(ctx, {
@@ -189,7 +189,7 @@ export function apply(ctx: Context, config: ArgusConfig = {}): void {
       platform, mock, getStatus, bridge, installer, launch,
       install: ch => installer.run(ch as InstallChannel),
       ops,
-      arke: { call: arkeApi, provision: () => arkeProvisioner.run(), status: async () => ({ installed: arkePath, progress: arkeProvisioner.progress }) },
+      arke: { call: arkeApi, provision: () => arkeProvisioner.run(), status: async () => ({ installed: arkePath, progress: arkeProvisioner.progress, source: arkeProvisioner.lastSource }) },
     })
     routeDispose = ws.register({ kind: 'prefix', path: '/argus-plugin', handler, auth: 'required' })
   }
