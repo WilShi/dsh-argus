@@ -27,10 +27,14 @@
 
 | DSH 版本 | 状态 |
 |---|---|
-| 0.2.2-rc.5 | 完整验证：安装、host 运行时、真实 GUI 面板闭环、Windows 真实引擎 E2E |
-| 0.2.3-alpha.4 | 安装/manifest 级验证（engines 通过、平台门控正确） |
-| 其他 0.2.x | 在声明范围内；仅使用 0.2.x 稳定插件面（tools/mcpManager/webServer/inject/effect + 客户端 module-loader 契约） |
+| 0.2.0-rc.1 | 运行时验证：web 启动、客户端 bundle 供给、面板 API、内置代理提供 Agent 工具（该线无 mcp-manager） |
+| 0.2.1-rc.5 | 运行时验证（同代理路径）；安装验证 |
+| 0.2.2-rc.5 | 完整验证：安装、host 运行时、真实 GUI 面板闭环、Windows 真实引擎 E2E、官方 manager 注册 |
+| 0.2.3-alpha.4 | 安装/manifest 级验证（engines 通过、平台门控正确）；manager 路径 |
+| 其他 0.2.x | 在声明范围内；同一稳定插件面（tools/webServer/inject/effect + 客户端 module-loader 契约） |
 | 0.3.0-alpha.1 / 0.3.0-rc.1 | 被范围排除；安装器提供显式 `allow-version ... --accept-risk` 越权选项（未测试领域） |
+
+Agent 工具随宿主自适应：0.2.2+ 走官方 dsh-mcp-manager 注册；0.2.0/0.2.1（无 manager）由插件注册同名同 schema 的内置代理工具，经自有 MCP 桥转发。注意：0.2.0/0.2.1 的插件管理器不强制 bundle 平台门控，bundle 会在任意 OS 加载；非 Windows 上引擎仅报告 unsupported。
 
 激活仅限 Windows（`dsh.bundle.platforms: ["win32"]`），与版本无关。0.3.0 正式版发布后将重新验证并放宽范围。
 

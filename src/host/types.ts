@@ -9,6 +9,8 @@ export interface ArgusConfig {
   autoLaunch?: boolean
   /** Developer mode: simulated engine + mock MCP server. */
   mock?: boolean
+  /** Dev/test only: allow the mcp-client fallback path on any platform. */
+  forceMcpClient?: boolean
 }
 
 export interface ToolRunContext { signal: AbortSignal }
@@ -67,7 +69,7 @@ export interface ArgusStatus {
   mock: boolean
   installed: { path: string; version: string | null; managed: boolean } | null
   engine: { state: EngineState; detail?: string }
-  mcp: { registered: boolean; reason?: string }
+  mcp: { registered: boolean; reason?: string; via?: 'manager' | 'proxy' }
   autoLaunch: boolean
   install: InstallProgress
   operationsAvailable: boolean

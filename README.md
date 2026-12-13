@@ -27,10 +27,14 @@ Declared range: `engines.dsh: ">=0.2.0-0 <0.3.0-0"` — every 0.2.x release incl
 
 | DSH version | Status |
 |---|---|
-| 0.2.2-rc.5 | fully verified: install, host runtime, real GUI panel flow, Windows real-engine E2E |
-| 0.2.3-alpha.4 | install/manifest level verified (engines accepted, platform gate correct) |
-| other 0.2.x | in declared range; uses only the stable 0.2.x plugin surface (tools/mcpManager/webServer/inject/effect + client module-loader contract) |
+| 0.2.0-rc.1 | runtime verified: web boot, client bundle serving, panel API, agent tools via built-in proxy (this line ships no mcp-manager) |
+| 0.2.1-rc.5 | runtime verified (same proxy path); install verified |
+| 0.2.2-rc.5 | fully verified: install, host runtime, real GUI panel flow, Windows real-engine E2E, official manager registration |
+| 0.2.3-alpha.4 | install/manifest level verified (engines accepted, platform gate correct); manager path |
+| other 0.2.x | in declared range; same stable plugin surface (tools/webServer/inject/effect + client module-loader contract) |
 | 0.3.0-alpha.1 / 0.3.0-rc.1 | excluded by the range; the installer offers an explicit `allow-version ... --accept-risk` override (untested territory) |
+
+Agent tooling adapts to the host: on 0.2.2+ the official `dsh-mcp-manager` registration is used; on 0.2.0/0.2.1 (no manager) the plugin registers built-in proxy tools with the same names and schemas, forwarded over its own MCP bridge. Note: 0.2.0/0.2.1 plugin-managers do not enforce bundle platform gates, so the bundle loads on any OS there; outside Windows the engine simply reports unsupported.
 
 Activation is Windows-only (`dsh.bundle.platforms: ["win32"]`) regardless of version. When 0.3.0 ships, compatibility will be re-verified and the range bumped.
 

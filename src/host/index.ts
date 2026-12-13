@@ -1,8 +1,10 @@
 /** Argus for DSH — Host face.
- * Detects/installs/launches the real Argus, registers its official MCP server
- * for the agent, serves the panel API on the host web server, and exposes
- * confirmation-gated operations. Windows-only in production (bundle platforms
- * gate); mock mode enables full development on any OS. */
+ * Detects/installs/launches the real Argus, exposes the official Argus MCP
+ * tools to the agent (via dsh-mcp-manager on newer hosts, or built-in proxy
+ * tools over the PanelBridge on 0.2.0/0.2.1 which ship no manager), serves the
+ * panel API on the host web server, and exposes confirmation-gated operations.
+ * Windows-only in production (bundle platforms gate); mock mode enables full
+ * development on any OS. */
 import type { Context } from '@deepseek-ai/cordis'
 import { spawn } from 'node:child_process'
 import { join } from 'node:path'
@@ -14,6 +16,7 @@ import { NonceStore } from './operations.ts'
 import { createOpsService } from './ops-service.ts'
 import { createApiHandler } from './api.ts'
 import { registerArgusTools } from './tools.ts'
+import { registerArgusProxyTools } from './proxy-tools.ts'
 import { OpError, type ArgusConfig, type ArgusStatus, type EngineState } from './types.ts'
 
 export const name = 'dsh-argus'
@@ -37,31 +40,56 @@ export function apply(ctx: Context, config: ArgusConfig = {}): void {
     mock ? [MOCK_SERVER] : ['--mcp'],
   )
   const nonces = new NonceStore()
-  const mcpState: { registered: boolean; reason?: string } = { registered: false }
+  const mcpState: { registered: boolean; reason?: string; via?: 'manager' | 'proxy' } = { registered: false }
   let mcpDispose: (() => void) | null = null
   let mcpCtx: Context | null = null
+  let proxyDisp: (() => void) | null = null
 
+  const disposeProxies = (): void => {
+    if (proxyDisp) { proxyDisp(); proxyDisp = null }
+    if (mcpState.via === 'proxy') { mcpState.registered = false; mcpState.via = undefined }
+  }
+
+  // One synchronous reconciliation: prefer the official manager registration
+  // when usable; otherwise keep built-in proxy tools so the agent has the same
+  // tool names on every supported host version.
   const syncMcp = (): void => {
     if (mcpDispose) { mcpDispose(); mcpDispose = null }
-    mcpState.registered = false
-    mcpState.reason = undefined
     const inner = mcpCtx
-    if (!inner?.mcpManager) { mcpState.reason = 'mcp-manager unavailable'; return }
-    if (mock) { mcpState.reason = 'mock mode'; return }
-    if (platform !== 'win32') { mcpState.reason = 'windows-only'; return }
-    if (!argusPath) { mcpState.reason = 'not-installed'; return }
-    try {
-      mcpDispose = inner.mcpManager.register('argus', {
-        transport: 'stdio',
-        command: argusPath,
-        args: ['--mcp'],
-        startupTimeoutMs: 20_000,
-        toolCallTimeoutMs: 65_000,
-      })
-      mcpState.registered = true
-    } catch (err) {
-      mcpState.reason = err instanceof Error ? err.message : String(err)
+    if (inner?.mcpManager && !mock && platform === 'win32' && argusPath) {
+      disposeProxies()
+      mcpState.registered = false
+      mcpState.via = undefined
+      mcpState.reason = undefined
+      try {
+        mcpDispose = inner.mcpManager.register('argus', {
+          transport: 'stdio',
+          command: argusPath,
+          args: ['--mcp'],
+          startupTimeoutMs: 20_000,
+          toolCallTimeoutMs: 65_000,
+        })
+        mcpState.registered = true
+        mcpState.via = 'manager'
+      } catch (err) {
+        mcpState.reason = err instanceof Error ? err.message : String(err)
+      }
+      return
     }
+    if ((platform === 'win32' || mock || config.forceMcpClient) && argusPath) {
+      if (!proxyDisp) proxyDisp = registerArgusProxyTools(ctx, bridge)
+      if (proxyDisp) {
+        mcpState.registered = true
+        mcpState.via = 'proxy'
+        mcpState.reason = undefined
+        return
+      }
+    }
+    mcpState.registered = false
+    mcpState.via = undefined
+    mcpState.reason = !inner?.mcpManager
+      ? 'mcp-manager unavailable'
+      : mock ? 'mock mode' : platform !== 'win32' ? 'windows-only' : 'not-installed'
   }
 
   const installer = new Installer({
@@ -100,7 +128,7 @@ export function apply(ctx: Context, config: ArgusConfig = {}): void {
       platform, mock,
       installed: argusPath ? { path: argusPath, version, managed: argusPath.startsWith(managedDir(env)) } : null,
       engine,
-      mcp: { registered: mcpState.registered, reason: mcpState.reason },
+      mcp: { registered: mcpState.registered, reason: mcpState.reason, via: mcpState.via },
       autoLaunch,
       install: installer.progress,
       operationsAvailable: mock || platform === 'win32',
@@ -140,8 +168,9 @@ export function apply(ctx: Context, config: ArgusConfig = {}): void {
     routeDispose = ws.register({ kind: 'prefix', path: '/argus-plugin', handler, auth: 'required' })
   }
 
-  // Watchers register when the services become available (and re-register on
-  // replacement). syncMcp/syncRoutes are idempotent via their disposers.
+  // Initial reconciliation (proxies when no manager is present yet), then
+  // watchers re-reconcile when services appear or are replaced.
+  syncMcp()
   ctx.inject(['mcpManager'], inner => { mcpCtx = inner; syncMcp() })
   ctx.inject(['webServer'], inner => { syncRoutes(inner) })
 
@@ -152,6 +181,7 @@ export function apply(ctx: Context, config: ArgusConfig = {}): void {
     }
     return () => {
       bridge.stop()
+      disposeProxies()
       if (mcpDispose) { mcpDispose(); mcpDispose = null }
       if (routeDispose) { routeDispose(); routeDispose = null }
     }

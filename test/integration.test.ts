@@ -1,12 +1,16 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { fileURLToPath } from 'node:url'
 import { Context, Service } from '@deepseek-ai/cordis'
 import * as argus from '../src/host/index.ts'
 
 class ToolsStub extends Service {
   defs: any[] = []
   constructor(ctx: Context) { super(ctx, 'tools') }
-  register(def: any) { this.defs.push(def); return () => {} }
+  register(def: any) {
+    this.defs.push(def)
+    return () => { const i = this.defs.indexOf(def); if (i >= 0) this.defs.splice(i, 1) }
+  }
 }
 class McpStub extends Service {
   registrations: any[] = []
@@ -60,7 +64,9 @@ test('mock mode: tools, route, status, data and gated operations end-to-end', as
   const tools = (ctx as any).tools as ToolsStub
   const web = (ctx as any).webServer as WebStub
   const mcp = (ctx as any).mcpManager as McpStub
-  assert.deepEqual(tools.defs.map(d => d.name).sort(), ['argus_operate', 'argus_setup', 'argus_status'])
+  const names = tools.defs.map(d => d.name)
+  for (const n of ['argus_operate', 'argus_setup', 'argus_status']) assert.ok(names.includes(n), n)
+  assert.equal(names.filter(n => n.startsWith('mcp__argus__')).length, 10, 'proxy tools in mock mode')
   assert.equal(web.routes.length, 1)
   assert.equal(web.routes[0].path, '/argus-plugin')
   assert.equal(mcp.registrations.length, 0) // mock mode never registers the real server
@@ -111,6 +117,25 @@ test('mock mode: tools, route, status, data and gated operations end-to-end', as
   assert.equal((toolStatus as any).engine.state, 'ok')
 
   await shutdown(ctx)
+})
+
+
+test('built-in proxy tools give the agent official argus tools when no manager exists (0.2.0/0.2.1 path)', async () => {
+  const ctx = new Context()
+  ctx.plugin(ToolsStub)
+  ctx.plugin(WebStub)
+  await ctx.plugin(argus as any, { mock: true })
+  const tools = (ctx as any).tools as ToolsStub
+  const mcpTools = tools.defs.filter(d => d.name.startsWith('mcp__argus__'))
+  assert.equal(mcpTools.length, 10, 'ten official tool names via proxy')
+  const overview = mcpTools.find(d => d.name === 'mcp__argus__get_overview')
+  const value: any = await overview.execute({}, { signal: AbortSignal.timeout(15000) })
+  assert.equal(typeof value.cpu?.usagePercent, 'number', 'proxy execute returns engine data')
+  const status: any = await tools.defs.find(d => d.name === 'argus_status').execute({}, { signal: AbortSignal.timeout(15000) })
+  assert.equal(status.mcp.via, 'proxy')
+  assert.equal(status.mcp.registered, true)
+  await shutdown(ctx)
+  assert.equal(tools.defs.filter(d => d.name.startsWith('mcp__argus__')).length, 0, 'proxy tools unregistered on disposal')
 })
 
 test('non-Windows without mock: unsupported engine, no MCP registration, tools still present', async () => {
