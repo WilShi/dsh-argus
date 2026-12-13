@@ -7,7 +7,7 @@ import type { ArgusStatus, RawToolDefinition } from './types.ts'
 
 export interface ToolDeps {
   getStatus: () => Promise<ArgusStatus>
-  install: (channel: 'portable' | 'installer') => Promise<string>
+  install: (channel: string) => Promise<string>
   launch: (hidden: boolean) => Promise<void>
   guide: () => unknown
   propose: (body: any) => Promise<{ nonce: string; summary: string }>
@@ -44,7 +44,7 @@ export function registerArgusTools(ctx: Context, deps: ToolDeps): void {
     output: { schema: { type: 'object' }, render: renderJson },
     execute: async (args: any) => {
       const action = String(args?.action ?? '')
-      if (action === 'install') return { ok: true, path: await deps.install(args?.channel === 'installer' ? 'installer' : 'portable') }
+      if (action === 'install') return { ok: true, path: await deps.install(['auto', 'bundled', 'portable', 'installer'].includes(args?.channel) ? args.channel : 'auto') }
       if (action === 'launch') { await deps.launch(true); return { ok: true, launched: true } }
       if (action === 'guide') return deps.guide() as any
       throw new Error('action must be install, launch, or guide')

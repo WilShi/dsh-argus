@@ -5,6 +5,7 @@
  *   window.__ModuleLoader__.load({id, factory: require => {...}, meta})
  *   Platform modules (react, react/jsx-runtime) resolve through require. */
 import { build } from 'esbuild'
+import { createHash } from 'node:crypto'
 import { readFile, writeFile, mkdir, copyFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -22,6 +23,18 @@ await build({
 })
 
 await copyFile(join(root, 'src/host/mock-argus-mcp.mjs'), join(root, 'lib/mock-argus-mcp.mjs'))
+
+// Vendored engine integrity: re-verify the official checksum on every build.
+const vendorDir = join(root, 'vendor/argus')
+const sumsText = await readFile(join(vendorDir, 'SHA256SUMS.txt'), 'utf8')
+const expectedSum = sumsText.split(/\r?\n/)
+  .map(l => /^\s*([0-9a-fA-F]{64})\s+\*?(.+?)\s*$/.exec(l))
+  .filter(Boolean)
+  .find(m => /_x64\.exe$/.test(m[2]))?.[1]
+const vendored = join(vendorDir, 'argus-x64.exe')
+const actualSum = createHash('sha256').update(await readFile(vendored)).digest('hex')
+if (!expectedSum || actualSum !== expectedSum) throw new Error('vendored engine checksum mismatch')
+console.log('vendored engine checksum OK')
 
 const result = await build({
   entryPoints: [join(root, 'src/client/index.ts')],

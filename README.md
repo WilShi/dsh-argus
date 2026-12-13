@@ -9,7 +9,7 @@ Bring **[Argus](https://github.com/Ray-lea/Argus)** — the Rust-built Windows t
 - **Argus tab in the DSH right sidebar** (Windows): engine status, one-click install/launch, live overview (CPU / memory / disk / network / GPU, temperatures, power, suspected leaks), CPU trend sparkline, process table with sort/filter/details, 24 h high-usage events and history process ranking, services and startup items.
 - **Agent tools**: `argus_status`, `argus_setup` (install / launch / guide), `argus_operate` (gated), plus the **10 official Argus MCP tools** registered as `mcp__argus__*` (overview, processes, process details, history metrics/series/events/processes/moment, services, startup).
 - **Operations with a safety chain**: panel actions are two-step (propose → confirm dialog → single-use nonce); agent actions pass DSH's own approval policy first. Allowlist: end process, set priority class (no RealTime), reveal in Explorer, open the Argus window.
-- **Guided setup**: detects installed/portable Argus, downloads the official release with **SHA256 verification** (portable default, no admin), launches into the tray (`--hidden`), and maps every documented bridge refusal to actionable guidance (including the one-time *Settings → AI access → Allow AI client access* toggle that only the user can enable in Argus).
+- **Out-of-the-box engine**: the official Argus v0.8.0 portable (x64) ships inside the plugin (AGPL redistribution with LICENSE + NOTICE); first activation places it, launches to tray (`--hidden`) and — on a fresh install only — preseeds the AI-access toggle with explicit disclosure in the panel. ARM64 hosts auto-download the official release (SHA256-verified). Existing Argus installs are detected and never modified; every documented bridge refusal maps to actionable guidance.
 
 ## Screenshots (mock-mode development capture)
 
@@ -42,7 +42,7 @@ Activation is Windows-only (`dsh.bundle.platforms: ["win32"]`) regardless of ver
 
 - Windows 10 22H2 (19045)+ or Windows 11, x64 or ARM64 (the bundle declares `platforms: ["win32"]`; other platforms show it as unsupported).
 - DSH desktop/web ≥ 0.2 (tested against 0.2.2-rc.5).
-- Argus v0.8.0+ — installed automatically on request, or point `argusPath` at an existing copy.
+- Argus engine: v0.8.0 bundled for x64; ARM64 auto-downloads the official release; or point `argusPath` at an existing copy.
 - Argus must be **running** (tray is fine) with **AI access enabled** for data queries.
 
 ## Install
@@ -89,6 +89,7 @@ The MCP bridge is spawned by the Host **outside** the bash sandbox: Argus's pipe
 - Agent operations go through DSH's approval/permission system; the allowlist never includes registry, service deletion, or arbitrary commands.
 - Argus excludes command lines, accounts, network connections/addresses, serials/SMART details and file-lock details from AI access by design; this plugin does not bypass any of that.
 - **Data queried by the agent is sent to the model service.** Argus anonymizes user folders, but process/path names still reveal installed software. The panel shows this notice.
+- On a **fresh** Argus install the plugin preseeds `aiAccess: true` (local same-user read-only pipe) so it works without a manual toggle; the panel discloses this and Argus settings can turn it off. Existing settings files are never touched.
 - Nothing is bundled: Argus binaries are downloaded at the user's request from official GitHub Releases, checksum-verified, and remain under Argus's AGPL-3.0 license.
 
 ## Development (any OS)
@@ -115,4 +116,4 @@ This plugin has been submitted to [DSH Plugin Hub](https://dsh-plugin.org) for l
 
 ## License
 
-MIT for this plugin (original code; protocol-level integration only — no Argus source is copied). Argus itself is AGPL-3.0 © its authors. Not affiliated with the Argus project or DeepSeek.
+MIT for this plugin's own code. `vendor/argus/` redistributes the unmodified official Argus x64 portable under **AGPL-3.0** (full text + NOTICE with version, SHA-256 and corresponding-source URL); no Argus source is copied into plugin code. Not affiliated with the Argus project or DeepSeek.

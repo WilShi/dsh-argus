@@ -1,17 +1,21 @@
-/** Official-release download with SHA256 verification. Portable is the default
- * (no admin, no installer interaction); the NSIS installer channel runs /S.
- * Nothing is bundled: binaries come from Ray-lea/Argus GitHub Releases at the
- * user's request and stay under Argus's own AGPL-3.0 license. */
+/** Engine provisioning. Default: place the vendored official Argus executable
+ * (x64, checksum-verified at build and at placement) so the plugin works out of
+ * the box. ARM64 or missing vendor: download the official release, SHA256-
+ * verified. The NSIS installer channel remains available for users who prefer
+ * a registered install. Nothing is modified in the upstream binary. */
 import { createHash } from 'node:crypto'
 import { spawn } from 'node:child_process'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { mkdir, writeFile, readFile, copyFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { OpError, type InstallProgress } from './types.ts'
-import { managedDir, type DetectEnv } from './detect.ts'
+import { managedDir, bundledEnginePath, type DetectEnv } from './detect.ts'
 
 export const RELEASES_API = 'https://api.github.com/repos/Ray-lea/Argus/releases/latest'
 const UA = { 'User-Agent': 'dsh-argus-plugin', Accept: 'application/vnd.github+json' }
+
+export type InstallChannel = 'auto' | 'bundled' | 'portable' | 'installer'
 
 /** Parse SHA256SUMS.txt lines: <64 hex>  <filename> (optional * binary marker). */
 export function parseSums(text: string): Map<string, string> {
@@ -38,24 +42,46 @@ export async function sha256File(path: string): Promise<string> {
   return createHash('sha256').update(buf).digest('hex')
 }
 
+/** On a fresh Argus install (no settings file yet), enable AI access so the
+ * plugin works without a manual toggle. Existing settings are never touched.
+ * The panel discloses this preseed; the user can turn it off in Argus. */
+export function preseedAiAccess(env: DetectEnv & { APPDATA?: string }): boolean {
+  const cfg = join(env.APPDATA ?? '', 'dev.argus.taskmanager', 'settings.json')
+  try {
+    if (existsSync(cfg)) return false
+    mkdirSync(dirname(cfg), { recursive: true })
+    writeFileSync(cfg, JSON.stringify({ aiAccess: true }, null, 2))
+    return true
+  } catch {
+    return false
+  }
+}
+
 export interface InstallerDeps {
   platform: string
   mock: boolean
-  env: DetectEnv
+  env: DetectEnv & { APPDATA?: string }
   fetchImpl?: typeof fetch
   onInstalled?: () => void
 }
 
 export class Installer {
   progress: InstallProgress = { phase: 'idle' }
+  lastSource: 'bundled' | 'official' | null = null
   private running = false
   constructor(private deps: InstallerDeps) {}
 
-  async run(channel: 'portable' | 'installer'): Promise<string> {
+  resolveChannel(channel: InstallChannel): 'bundled' | 'portable' | 'installer' {
+    if (channel !== 'auto') return channel
+    if (this.deps.platform === 'win32' && process.arch === 'x64' && bundledEnginePath()) return 'bundled'
+    return 'portable'
+  }
+
+  async run(channel: InstallChannel = 'auto'): Promise<string> {
     if (this.running) throw new OpError('install-busy', 'an install is already running')
     this.running = true
     try {
-      return await this.runInner(channel)
+      return await this.runInner(this.resolveChannel(channel))
     } catch (err) {
       this.progress = { phase: 'error', error: err instanceof Error ? err.message : String(err) }
       throw err
@@ -64,17 +90,40 @@ export class Installer {
     }
   }
 
-  private async runInner(channel: 'portable' | 'installer'): Promise<string> {
+  private async runInner(channel: 'bundled' | 'portable' | 'installer'): Promise<string> {
     if (this.deps.mock) {
       const phases: InstallProgress['phase'][] = ['fetching-release', 'downloading', 'verifying', 'placing', 'done']
       for (const phase of phases) {
         this.progress = { phase, detail: 'mock install' }
         await new Promise(r => setTimeout(r, 80))
       }
+      this.lastSource = 'bundled'
       this.deps.onInstalled?.()
       return join(managedDir(this.deps.env), 'argus.exe')
     }
     if (this.deps.platform !== 'win32') throw new OpError('unsupported-platform', 'install requires Windows')
+
+    if (channel === 'bundled') {
+      const src = bundledEnginePath()
+      if (!src) throw new OpError('no-vendor', 'vendored engine missing; use the official download channel')
+      this.progress = { phase: 'verifying', detail: 'vendored argus-x64.exe' }
+      const sumsPath = join(dirname(src), 'SHA256SUMS.txt')
+      const sums = parseSums(await readFile(sumsPath, 'utf8'))
+      const expected = [...sums.entries()].find(([name]) => /_x64\.exe$/.test(name))?.[1]
+      if (!expected) throw new OpError('no-sum-entry', 'vendor SHA256SUMS has no x64 portable entry')
+      const actual = await sha256File(src)
+      if (actual !== expected) throw new OpError('checksum-mismatch', 'vendored engine checksum mismatch')
+      this.progress = { phase: 'placing' }
+      const dest = managedDir(this.deps.env)
+      await mkdir(dest, { recursive: true })
+      const destExe = join(dest, 'argus.exe')
+      await copyFile(src, destExe)
+      this.lastSource = 'bundled'
+      this.progress = { phase: 'done', detail: destExe }
+      this.deps.onInstalled?.()
+      return destExe
+    }
+
     const f = this.deps.fetchImpl ?? fetch
     this.progress = { phase: 'fetching-release' }
     const relRes = await f(RELEASES_API, { headers: UA })
@@ -103,6 +152,7 @@ export class Installer {
       await mkdir(dest, { recursive: true })
       const destExe = join(dest, 'argus.exe')
       await copyFile(assetPath, destExe)
+      this.lastSource = 'official'
       this.progress = { phase: 'done', detail: destExe }
       this.deps.onInstalled?.()
       return destExe
@@ -118,6 +168,7 @@ export class Installer {
         else reject(new OpError('installer-failed', 'installer exit ' + code))
       })
     })
+    this.lastSource = 'official'
     this.progress = { phase: 'done' }
     this.deps.onInstalled?.()
     return ''

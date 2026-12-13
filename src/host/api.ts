@@ -15,7 +15,7 @@ export interface ApiDeps {
   bridge: PanelBridge
   installer: Installer
   launch: (hidden: boolean) => Promise<void>
-  install: (channel: 'portable' | 'installer') => Promise<string>
+  install: (channel: string) => Promise<string>
   ops: { propose: (body: any) => Promise<any>; confirm: (nonce: string) => Promise<any> }
 }
 
@@ -143,7 +143,7 @@ export function createApiHandler(deps: ApiDeps): (req: IncomingMessage, res: Ser
             await deps.launch(body.hidden !== false)
             return sendJson(res, 200, { ok: true })
           case '/api/install': {
-            const channel = body.channel === 'installer' ? 'installer' : 'portable'
+            const channel = ['auto', 'bundled', 'portable', 'installer'].includes(body.channel) ? body.channel : 'auto'
             const path = await deps.install(channel)
             return sendJson(res, 200, { ok: true, path })
           }

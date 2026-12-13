@@ -107,6 +107,10 @@ export const zh: Record<string, string> = {
   cpuTrend: 'CPU 趋势（最近 1 小时）',
   hours: '小时',
   openNativeHint: '需要完整原生体验（托盘、任务栏监控、全局热键）时，打开 Argus 原生窗口。',
+  noticePreseeded: '检测到全新 Argus 安装：已默认开启 AI 访问（仅本机同用户只读管道），可随时在 Argus 设置 → AI 访问 关闭。',
+  autoProvision: '插件内置官方 Argus 引擎（x64），首次激活自动落盘并托盘启动；ARM64 自动下载官方版本并校验 SHA256。无需手动下载本体。',
+  installNow: '立即部署引擎',
+  engineBundled: '引擎随插件内置',
 }
 
 export const en: Record<string, string> = {
@@ -217,4 +221,8 @@ export const en: Record<string, string> = {
   cpuTrend: 'CPU trend (last hour)',
   hours: 'h',
   openNativeHint: 'For the full native experience (tray, taskbar monitor, global hotkeys), open the native Argus window.',
+  noticePreseeded: 'Fresh Argus install detected: AI access was enabled by default (local same-user read-only pipe only). You can turn it off in Argus Settings > AI access.',
+  autoProvision: 'The plugin ships the official Argus engine (x64): first activation places it and launches to tray automatically. On ARM64 it downloads the official release with SHA256 verification. No separate download needed.',
+  installNow: 'Provision engine now',
+  engineBundled: 'engine bundled with plugin',
 }

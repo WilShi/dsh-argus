@@ -11,7 +11,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PanelBridge } from './bridge.ts'
 import { findArgus, argusVersion, managedDir, type DetectEnv } from './detect.ts'
-import { Installer } from './install.ts'
+import { Installer, preseedAiAccess, type InstallChannel } from './install.ts'
 import { NonceStore } from './operations.ts'
 import { createOpsService } from './ops-service.ts'
 import { createApiHandler } from './api.ts'
@@ -34,6 +34,7 @@ export function apply(ctx: Context, config: ArgusConfig = {}): void {
     ? join(managedDir(env), 'argus.exe')
     : findArgus(platform, env, config.argusPath)
   let version: string | null = mock ? '0.0.0-mock' : null
+  let preseeded = false
 
   const bridge = new PanelBridge(
     mock ? process.execPath : (argusPath ?? 'argus.exe'),
@@ -102,6 +103,7 @@ export function apply(ctx: Context, config: ArgusConfig = {}): void {
       }
       probeCache = null
       syncMcp()
+      if (platform === 'win32' && !mock && autoLaunch) void launch(true).catch(() => undefined)
     },
   })
 
@@ -109,6 +111,7 @@ export function apply(ctx: Context, config: ArgusConfig = {}): void {
     if (mock) return
     if (platform !== 'win32') throw new OpError('unsupported-platform', 'launch requires Windows')
     if (!argusPath) throw new OpError('not-installed', 'Argus is not installed; run argus_setup install first')
+    if (hidden && preseedAiAccess(env)) preseeded = true
     const child = spawn(argusPath, hidden ? ['--hidden'] : [], { detached: true, stdio: 'ignore', windowsHide: hidden })
     child.unref()
   }
@@ -132,6 +135,8 @@ export function apply(ctx: Context, config: ArgusConfig = {}): void {
       autoLaunch,
       install: installer.progress,
       operationsAvailable: mock || platform === 'win32',
+      notices: preseeded ? ['aiAccessPreseeded'] : [],
+      engineSource: installer.lastSource ?? (argusPath ? 'user' : 'none'),
     }
   }
 
@@ -148,7 +153,7 @@ export function apply(ctx: Context, config: ArgusConfig = {}): void {
 
   registerArgusTools(ctx, {
     getStatus,
-    install: ch => installer.run(ch),
+    install: ch => installer.run(ch as InstallChannel),
     launch,
     guide,
     propose: ops.propose,
@@ -162,7 +167,7 @@ export function apply(ctx: Context, config: ArgusConfig = {}): void {
     if (routeDispose) { routeDispose(); routeDispose = null }
     const handler = createApiHandler({
       platform, mock, getStatus, bridge, installer, launch,
-      install: ch => installer.run(ch),
+      install: ch => installer.run(ch as InstallChannel),
       ops,
     })
     routeDispose = ws.register({ kind: 'prefix', path: '/argus-plugin', handler, auth: 'required' })
@@ -176,6 +181,10 @@ export function apply(ctx: Context, config: ArgusConfig = {}): void {
 
   ctx.effect(() => {
     if (!mock && argusPath) void argusVersion(argusPath).then(v => { version = v })
+    if (platform === 'win32' && !mock && !argusPath) {
+      // Out-of-the-box: place the vendored engine (or download on ARM64).
+      void installer.run('auto').catch(() => undefined)
+    }
     if (platform === 'win32' && !mock && argusPath && autoLaunch) {
       void launch(true).catch(() => undefined)
     }

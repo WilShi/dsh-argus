@@ -65,9 +65,10 @@ class WebStub extends Service {
 async function main(): Promise<void> {
   if (process.platform !== 'win32') { console.log('E2E skipped: Windows only'); return }
 
-  console.log('step 1: install official Argus portable (SHA256-verified)')
+  console.log('step 1: provision engine via default auto channel (bundled x64 / official download)')
   const installer = new Installer({ platform: 'win32', mock: false, env: process.env as any })
-  const exe = await installer.run('portable')
+  const exe = await installer.run('auto')
+  console.log('engine source:', installer.lastSource)
   if (!exe || !existsSync(exe)) await fail('installer returned no exe: ' + exe)
   const version = await argusVersion(exe)
   console.log('installed:', exe, 'version:', version)

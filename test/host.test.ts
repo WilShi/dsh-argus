@@ -2,8 +2,11 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { buildOperationCommand, validatePid, validatePriority, validateRevealPath, NonceStore } from '../src/host/operations.ts'
 import { mapRefusal } from '../src/host/refusals.ts'
-import { parseSums, selectAssets } from '../src/host/install.ts'
-import { candidatePaths } from '../src/host/detect.ts'
+import { parseSums, selectAssets, preseedAiAccess, Installer } from '../src/host/install.ts'
+import { candidatePaths, bundledEnginePath } from '../src/host/detect.ts'
+import { mkdtempSync, writeFileSync, existsSync, readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 test('kill command is allowlisted and numeric-only', () => {
   const cmd = buildOperationCommand('kill', { pid: 1234 })
@@ -78,6 +81,31 @@ test('asset selection picks the right channel and arch', () => {
   assert.equal(selectAssets(release, 'arm64', 'installer').asset.browser_download_url, 'u3')
   assert.throws(() => selectAssets(release, 'arm64', 'portable'))
   assert.throws(() => selectAssets({ assets: [] }, 'x64', 'portable'))
+})
+
+test('bundled engine resolves from the checkout', () => {
+  assert.ok(bundledEnginePath(), 'vendor/argus/argus-x64.exe present')
+})
+
+test('preseed enables AI access only on fresh installs', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'argus-preseed-'))
+  const env = { APPDATA: dir }
+  const cfg = join(dir, 'dev.argus.taskmanager', 'settings.json')
+  assert.equal(preseedAiAccess(env), true)
+  assert.ok(existsSync(cfg))
+  assert.equal(preseedAiAccess(env), false, 'second call is a no-op')
+  writeFileSync(cfg, '{"aiAccess":false}')
+  assert.equal(preseedAiAccess(env), false, 'existing settings untouched')
+  assert.equal(readFileSync(cfg, 'utf8'), '{"aiAccess":false}')
+})
+
+test('installer auto channel prefers bundled on win32-x64', () => {
+  const inst = new Installer({ platform: 'win32', mock: false, env: {} })
+  assert.equal(inst.resolveChannel('auto'), process.arch === 'x64' ? 'bundled' : 'portable')
+  assert.equal(inst.resolveChannel('bundled'), 'bundled')
+  assert.equal(inst.resolveChannel('installer'), 'installer')
+  const mac = new Installer({ platform: 'darwin', mock: false, env: {} })
+  assert.equal(mac.resolveChannel('auto'), 'portable')
 })
 
 test('candidate paths prefer explicit config then managed portable', () => {

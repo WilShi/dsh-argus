@@ -350,7 +350,7 @@ export function ArgusPanel({ t }: PanelProps) {
       setConfirm(null)
     } finally { setBusy(false) }
   }
-  const startInstall = async (channel: 'portable' | 'installer') => {
+  const startInstall = async (channel: string) => {
     setBusy(true); setInstallPhase('fetching-release'); setError(null)
     const poll = setInterval(() => {
       get('/install/progress').then(p => setInstallPhase(p?.phase ?? null)).catch(() => undefined)
@@ -404,6 +404,7 @@ export function ArgusPanel({ t }: PanelProps) {
       ) : null}
       <div className="argus-scroll">
         {status?.mock ? <div className="argus-note">{t('mockBanner')}</div> : null}
+        {status?.notices?.includes('aiAccessPreseeded') ? <div className="argus-note">{t('noticePreseeded')}</div> : null}
         {error ? <div className="argus-error">{error}</div> : null}
         {notice ? <div className="argus-success">{notice}</div> : null}
         {!status ? <div className="argus-note">{t('loading')}</div> : null}
@@ -411,9 +412,9 @@ export function ArgusPanel({ t }: PanelProps) {
         {status && !installed ? (
           <div className="argus-card">
             <h3>{t('stateNotInstalled')}</h3>
-            <div className="argus-note">{t('guideNotInstalled')}</div>
+            <div className="argus-note">{t('autoProvision')}</div>
             <div style={{ display: 'flex', gap: 8 }}>
-              <button className="argus-btn primary" disabled={busy} onClick={() => void startInstall('portable')}>{t('installPortable')}</button>
+              <button className="argus-btn primary" disabled={busy} onClick={() => void startInstall('auto')}>{t('installNow')}</button>
               <button className="argus-btn" disabled={busy} onClick={() => void startInstall('installer')}>{t('installInstaller')}</button>
             </div>
             {installPhase ? <div className="argus-note">{t('installing')} {installPhase}</div> : null}
@@ -449,7 +450,7 @@ export function ArgusPanel({ t }: PanelProps) {
         {installed ? (
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             <button className="argus-btn" disabled={busy} onClick={() => propose({ op: 'open-window' })}>{t('openWindow')}</button>
-            <span className="argus-note" style={{ flex: 1 }}>{installed.version ? 'v' + installed.version : ''}</span>
+            <span className="argus-note" style={{ flex: 1 }}>{installed.version ? 'v' + installed.version : ''}{status?.engineSource === 'bundled' ? ' · ' + t('engineBundled') : ''}</span>
           </div>
         ) : null}
         <div className="argus-note">{t('openNativeHint')}</div>

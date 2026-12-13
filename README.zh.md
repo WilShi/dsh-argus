@@ -9,7 +9,7 @@
 - **DSH 右侧栏 Argus 标签页**（Windows）：引擎状态、一键安装/启动、实时概览（CPU/内存/磁盘/网络/GPU、温度、功耗、疑似泄漏）、CPU 趋势曲线、进程表（排序/筛选/详情）、24 小时高占用时段与历史进程排行、服务与启动项。
 - **Agent 工具**：`argus_status`、`argus_setup`（安装/启动/引导）、`argus_operate`（受审批闸门），以及注册为 `mcp__argus__*` 的 **10 个官方 Argus MCP 工具**（概览、进程、进程详情、历史指标/曲线/事件/进程/时刻、服务、启动项）。
 - **操作安全链**：面板操作两步式（提议 → 确认对话框 → 一次性 nonce）；Agent 操作先过 DSH 审批策略。白名单：结束进程、设置优先级（不含 RealTime）、在资源管理器中定位、打开 Argus 窗口。
-- **引导式安装**：检测已安装/免安装 Argus；从官方 Release 下载并 **SHA256 校验**（默认免安装、无需管理员）；`--hidden` 托盘启动；把桥接层的每种拒绝语义映射为可操作指引（包括只能由用户在 Argus 界面开启的一次性开关：设置 → AI 访问 → 允许 AI 客户端访问）。
+- **开箱即用引擎**：插件内置官方 Argus v0.8.0 免安装版（x64，AGPL 再分发，附 LICENSE + NOTICE）；首次激活自动落盘、托盘启动（`--hidden`），仅在全新安装时预置 AI 访问开关并在面板明示。ARM64 自动下载官方版本并 SHA256 校验。已有 Argus 安装会被检测且绝不修改；桥接层每种拒绝语义都映射为可操作指引。
 
 ## 截图（mock 模式开发捕获）
 
@@ -42,7 +42,7 @@ Agent 工具随宿主自适应：0.2.2+ 走官方 dsh-mcp-manager 注册；0.2.0
 
 - Windows 10 22H2（19045）+ 或 Windows 11，x64 / ARM64（bundle 声明 `platforms: ["win32"]`，其他平台显示为不支持）。
 - DSH 桌面/网页版 ≥ 0.2（针对 0.2.2-rc.5 验证）。
-- Argus v0.8.0+（可自动安装，或用 `argusPath` 指向已有副本）。
+- Argus 引擎：x64 内置 v0.8.0；ARM64 自动下载官方版本；或用 `argusPath` 指向已有副本。
 - 查询数据需要 Argus **正在运行**（托盘即可）且 **AI 访问已开启**。
 
 ## 安装
@@ -75,6 +75,7 @@ https://raw.githubusercontent.com/WilShi/dsh-argus/main/market/index.json
 - Agent 操作经过 DSH 审批/权限系统；白名单不含注册表、服务删除或任意命令。
 - Argus 的 AI 访问按设计排除命令行、账户、网络连接/地址、序列号/SMART 详情、文件占用详情；本插件不绕过任何限制。
 - **Agent 查询的数据会发送给模型服务**；Argus 已匿名化用户目录，但进程/路径名仍反映已安装软件。面板内有明示。
+- **全新** Argus 安装时插件预置 `aiAccess: true`（仅本机同用户只读管道），免去手动开关；面板明示此事，可在 Argus 设置关闭。已有设置文件绝不改动。
 - 不捆绑任何 Argus 二进制：应用户请求从官方 GitHub Releases 下载、校验 SHA256，Argus 保持其 AGPL-3.0 许可。
 
 ## 开发（任意操作系统）
@@ -98,4 +99,4 @@ mock 模式（`mock: true`）用确定性模拟引擎跑通全部面板/API/工�
 
 ## 许可
 
-本插件 MIT（原创代码，仅协议级集成，未复制 Argus 源码）。Argus 本身为 AGPL-3.0 © 其作者。与 Argus 项目及 DeepSeek 无隶属关系。
+本插件自有代码 MIT。`vendor/argus/` 以 **AGPL-3.0** 再分发未修改的官方 Argus x64 免安装版（附全文许可证 + NOTICE：版本、SHA-256、对应源码 URL）；插件代码未复制 Argus 源码。与 Argus 项目及 DeepSeek 无隶属关系。

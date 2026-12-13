@@ -73,6 +73,8 @@ export interface ArgusStatus {
   autoLaunch: boolean
   install: InstallProgress
   operationsAvailable: boolean
+  notices: string[]
+  engineSource: 'bundled' | 'official' | 'user' | 'none'
 }
 
 export class OpError extends Error {
