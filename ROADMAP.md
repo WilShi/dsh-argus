@@ -6,6 +6,7 @@ Real Argus engine + official read-only MCP + in-DSH panel + gated OS-level opera
 
 - [x] Dual-face bundle (host + client), `platforms: ["win32"]` gate
 - [x] Detection / SHA256-verified official install (portable + NSIS silent) / tray launch
+- [x] Out-of-the-box vendored engine (v0.2.0): auto-provision + fresh-install AI-access preseed with disclosure; E2E run 49072136629 (engine source: bundled)
 - [x] `ctx.mcpManager.register('argus')` → 10 official tools for the agent
 - [x] PanelBridge: persistent stdio MCP client, refusal-semantics mapping, serialized calls
 - [x] Loopback panel API + Argus sidebar tab (overview / processes / history / services)
