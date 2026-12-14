@@ -15,12 +15,18 @@ jobs:
           node-version: 22
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
+      - name: Create scratch profile (first boot, then tree-kill)
+        run: |
+          $p = Start-Process -NoNewWindow -PassThru -FilePath "npx.cmd" -ArgumentList "-y","@deepseek-ai/dsh@0.2.2-rc.5","--profile","web","--port","63991","--no-open" -RedirectStandardOutput "dsh-boot1.log" -RedirectStandardError "dsh-boot1-err.log"
+          Start-Sleep -Seconds 35
+          taskkill /F /T /PID $p.Id
+          Start-Sleep -Seconds 3
       - name: Install plugin into scratch profile
         run: npx -y @deepseek-ai/dsh@0.2.2-rc.5 plugin --profile web add ${{ github.workspace }}
       - name: Boot DSH web
         run: |
-          Start-Process -NoNewWindow -FilePath "npx" -ArgumentList "-y","@deepseek-ai/dsh@0.2.2-rc.5","--profile","web","--port","63990","--no-open" -RedirectStandardOutput "dsh-gui.log" -RedirectStandardError "dsh-gui-err.log"
-          Start-Sleep -Seconds 30
+          Start-Process -NoNewWindow -FilePath "npx.cmd" -ArgumentList "-y","@deepseek-ai/dsh@0.2.2-rc.5","--profile","web","--port","63990","--no-open" -RedirectStandardOutput "dsh-gui.log" -RedirectStandardError "dsh-gui-err.log"
+          Start-Sleep -Seconds 35
           Get-Content dsh-gui.log | Select-String "token=" | Select-Object -First 1
       - name: Install playwright chromium
         run: |
