@@ -1,49 +1,54 @@
 {
   "format": 1,
   "title": {
-    "en": "Argus for DSH",
-    "zh": "Argus for DSH"
+    "en": "Pulse for DSH",
+    "zh": "Pulse for DSH"
   },
   "description": {
-    "en": "Self-published index for the dsh-argus plugin (Argus Windows task manager integration).",
-    "zh": "dsh-argus 插件（Argus Windows 任务管理器集成）的自发布索引。"
+    "en": "Self-published index for dsh-syspulse: fully self-implemented cross-platform system monitor and file manager for DeepSeek Harness.",
+    "zh": "dsh-syspulse 自发布索引：完全自研的跨平台系统监控与文件管理 DSH 插件。"
   },
   "plugins": [
     {
-      "name": "dsh-argus",
+      "name": "dsh-syspulse",
       "title": {
-        "en": "Argus for DSH",
-        "zh": "Argus for DSH"
+        "en": "Pulse for DSH",
+        "zh": "Pulse for DSH"
       },
       "description": {
-        "en": "Argus + Arke Windows tools for DeepSeek Harness: in-DSH system monitor and file-explorer panels, agent diagnostics and whole-computer search over official local APIs, confirmation-gated operations.",
-        "zh": "把 Argus（Rust 编写的 Windows 任务管理器）接入 DSH：侧栏实时系统面板、Agent 诊断（官方 MCP）、确认闸门操作。"
+        "en": "Cross-platform (macOS/Windows/Linux) system monitor and file manager inside DSH: bento overview, process tree and batch ops, 24h history, three-view explorer with rich preview (md/html/zip/pdf), confirmation-gated operations. Self-implemented Rust engine, zero downloads.",
+        "zh": "跨平台（macOS/Windows/Linux）DSH 内系统监控与文件管理：bento 概览、进程树与批量操作、24h 历史、三视图资源管理器与富预览（md/html/zip/pdf）、确认闸门操作。自研 Rust 引擎，零下载。"
       },
-      "icon": "icons/argus.svg",
+      "icon": "icons/pulse.png",
       "author": "WilShi",
-      "homepage": "https://github.com/WilShi/dsh-argus",
+      "homepage": "https://github.com/WilShi/dsh-syspulse",
       "repository": {
-        "url": "https://github.com/WilShi/dsh-argus"
+        "url": "https://github.com/WilShi/dsh-syspulse"
       },
       "metadata": {
         "keywords": [
-          "windows",
-          "task-manager",
           "system-monitor",
-          "argus",
-          "mcp",
-          "dsh-plugin"
+          "task-manager",
+          "file-manager",
+          "explorer",
+          "cross-platform",
+          "rust",
+          "macos",
+          "windows",
+          "linux"
         ]
       },
       "dist-tags": {
-        "latest": "0.4.0"
+        "latest": "0.9.0"
       },
       "versions": [
         {
-          "version": "0.4.0",
-          "publishTimestamp": 1797180056,
+          "version": "0.9.0",
+          "publishTimestamp": 1797271921,
           "source": {
-            "type": "npm"
+            "type": "git",
+            "url": "https://github.com/WilShi/dsh-syspulse.git",
+            "commit": "ab734e129e5345ecb48d33535f01db233e4580c8"
           },
           "engines": {
             "dsh": ">=0.2.0-0 <0.3.0-0"
@@ -51,5 +56,6 @@
         }
       ]
     }
-  ]
+  ],
+  "url": "https://raw.githubusercontent.com/WilShi/dsh-syspulse/main/market/index.json"
 }

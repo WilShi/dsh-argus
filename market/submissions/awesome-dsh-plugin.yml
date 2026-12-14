@@ -1,7 +1,7 @@
-url: https://github.com/WilShi/dsh-argus
-name: WilShi/dsh-argus
+url: https://github.com/WilShi/dsh-syspulse
+name: WilShi/dsh-syspulse
 category: tools
 description:
-  en: 'Argus + Arke Windows tools inside DSH: live system monitor and in-DSH file browse / whole-computer search panels, agent diagnostics over the official Argus MCP bridge and Arke Integration API v1, confirmation-gated process operations; both engines bundled for zero-download setup on Windows x64.'
-  zh: '把 Argus 与 Arke 两款 Windows 工具接入 DSH：实时系统监控与 DSH 内文件浏览/全盘搜索面板、基于官方 Argus MCP 桥接与 Arke 集成 API v1 的 Agent 诊断、带确认闸门的进程操作；双引擎内置，Windows x64 零下载开箱即用。'
-icon: https://raw.githubusercontent.com/WilShi/dsh-argus/main/market/icons/argus.png
+  en: 'Fully self-implemented cross-platform (macOS/Windows/Linux) system monitor and file manager inside DSH: bento overview, process tree and batch operations, 24h history, three-view explorer with rich preview (md/html/zip/pdf), confirmation-gated operations; Rust engine bundled for zero-download setup.'
+  zh: '完全自研的跨平台（macOS/Windows/Linux）DSH 系统监控与文件管理：bento 概览、进程树与批量操作、24h 历史、三视图资源管理器与富预览（md/html/zip/pdf）、确认闸门操作；Rust 引擎内置，零下载开箱即用。'
+icon: https://raw.githubusercontent.com/WilShi/dsh-syspulse/main/market/icons/pulse.png
