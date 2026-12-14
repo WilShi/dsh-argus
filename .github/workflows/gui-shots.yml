@@ -18,7 +18,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - name: Install dsh CLI globally (exits; avoids npx boot hang)
-        run: npm i -g @deepseek-ai/dsh@0.2.2-rc.5
+        run: npm i -g --ignore-scripts @deepseek-ai/dsh@0.2.2-rc.5
       - name: Create scratch profile (first boot, then tree-kill)
         run: |
           $p = Start-Process -NoNewWindow -PassThru -FilePath "dsh.cmd" -ArgumentList "--profile","web","--port","63991","--no-open" -RedirectStandardOutput "dsh-boot1.log" -RedirectStandardError "dsh-boot1-err.log"
