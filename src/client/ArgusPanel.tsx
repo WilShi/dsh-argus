@@ -1,520 +1,370 @@
-/** Argus panel body: status/setup/guidance, live overview, processes with
- * confirmation-gated operations, history playback summaries, services/startup.
- * All data comes from the host API, which queries the real Argus engine. */
-import { useCallback, useEffect, useState } from 'react'
+/** Pulse monitor panel — v4 design: bento cards, DSH-neutral tokens, mono
+ * numerals, process tree + batch ops, history range/multi-metric, device
+ * selectors, keyboard-first. Real engine data on every OS. */
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { get, post, errorMessage } from './api.ts'
 
 type T = (key: string) => string
-interface PanelProps { t: T; sessionId?: unknown }
-
-const fmt = (v: unknown, digits = 1): string =>
-  typeof v === 'number' && Number.isFinite(v) ? v.toFixed(digits) : '—'
-const num = (v: unknown): number | null => typeof v === 'number' && Number.isFinite(v) ? v : null
-
-const STATE_BADGE: Record<string, string> = {
-  ok: 'ok', busy: 'warn', 'warming-up': 'warn', 'access-off': 'warn',
-  'not-running': 'err', identity: 'err', 'version-mismatch': 'err',
-  unknown: 'err', unsupported: 'err', 'not-installed': 'err',
-}
-const STATE_LABEL: Record<string, string> = {
-  ok: 'engineOk', 'not-running': 'stateNotRunning', 'access-off': 'stateAccessOff',
-  busy: 'stateBusy', identity: 'stateIdentity', 'version-mismatch': 'stateVersionMismatch',
-  'warming-up': 'stateWarmingUp', unknown: 'stateUnknown', unsupported: 'stateUnsupported',
-  'not-installed': 'stateNotInstalled',
-}
-const GUIDE: Record<string, string> = {
-  'not-running': 'guideNotRunning', 'access-off': 'guideAccessOff', busy: 'guideBusy',
-  identity: 'guideIdentity', 'version-mismatch': 'guideVersionMismatch',
-  'warming-up': 'guideWarmingUp', unknown: 'guideUnknown', unsupported: 'guideUnsupported',
-  'not-installed': 'guideNotInstalled',
-}
 
 export function ArgusIcon() {
   return (
     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <path d="M8 3C4.5 3 1.8 6.2 1 8c.8 1.8 3.5 5 7 5s6.2-3.2 7-5c-.8-1.8-3.5-5-7-5Z" stroke="currentColor" strokeWidth="1.2" />
-      <circle cx="8" cy="8" r="2.4" stroke="currentColor" strokeWidth="1.2" />
-      <circle cx="8" cy="8" r="0.9" fill="currentColor" />
+      <circle cx="8" cy="8" r="6.4" stroke="currentColor" strokeWidth="1.3" />
+      <path d="M3.6 8h2l1.2-2.6 1.6 5.2 1.2-2.6h2.8" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   )
 }
 
-export function ArgusTabTitle({ t }: PanelProps) {
+export function ArgusTabTitle({ t }: { t: T }) {
   return <span className="argus-title"><ArgusIcon />{t('title')}</span>
 }
 
-/** Global left-nav panel body: same panel, session-independent. */
 export function ArgusGlobalPage(props: { t: T }) {
   return <ArgusPanel t={props.t} />
 }
 
-function Spark({ values }: { values: number[] | null }) {
-  if (!values || values.length < 2) return null
-  const max = Math.max(...values, 1)
-  const pts = values.map((v, i) => (i / (values.length - 1)) * 100 + ',' + (34 - (v / max) * 30))
+const fmt = (v: unknown, d = 1): string => (typeof v === 'number' && Number.isFinite(v) ? v.toFixed(d) : '—')
+const heat = (v: number, hi: number, mid: number) => (v > hi ? 'h4' : v > mid ? 'h3' : v > mid / 3 ? 'h2' : '')
+
+function Spark({ values }: { values: (number | null)[] }) {
+  const vals = values.filter((v): v is number => typeof v === 'number')
+  if (vals.length < 2) return null
+  const max = Math.max(...vals, 1)
+  const pts = values.map((v, i) => (i / (values.length - 1)) * 100 + ',' + (34 - ((typeof v === 'number' ? v : 0) / max) * 30))
+  const last = values[values.length - 1]
   return (
-    <svg className="argus-spark" viewBox="0 0 100 36" preserveAspectRatio="none">
-      <polygon className="spark-area" points={'0,36 ' + pts.join(' ') + ' 100,36'} />
+    <svg className="p-spark" viewBox="0 0 100 36" preserveAspectRatio="none">
+      <polygon className="area" points={'0,36 ' + pts.join(' ') + ' 100,36'} />
       <polyline points={pts.join(' ')} />
+      <circle className="end" cx="100" cy={34 - ((typeof last === 'number' ? last : 0) / max) * 30} r="2" />
     </svg>
   )
 }
 
-/** Donut gauge in the native Argus visual language, DSH token colors. */
-function Gauge({ label, percent, sub }: { label: string; percent: unknown; sub?: string }) {
-  const p = typeof percent === 'number' && Number.isFinite(percent) ? Math.max(0, Math.min(100, percent)) : null
-  const C = 2 * Math.PI * 26
+function Gauge({ pct }: { pct: number }) {
+  const p = Math.max(0, Math.min(100, pct || 0))
   return (
-    <div className="argus-gauge">
-      <svg viewBox="0 0 64 64" width="76" height="76" aria-hidden="true">
-        <circle cx="32" cy="32" r="26" className="ring-bg" />
-        {p !== null ? <circle cx="32" cy="32" r="26" className="ring-fg" strokeDasharray={(p / 100) * C + ' ' + C} /> : null}
-        <text x="32" y="37" textAnchor="middle" className="ring-text">{p === null ? '—' : Math.round(p) + '%'}</text>
-      </svg>
-      <span className="g-k">{label}</span>
-      {sub ? <span className="g-s">{sub}</span> : null}
-    </div>
+    <svg viewBox="0 0 64 64" aria-hidden="true">
+      <circle className="bg" cx="32" cy="32" r="26" />
+      <circle className="fg" cx="32" cy="32" r="26" strokeDasharray={(p / 100) * 163.4 + ' 163.4'} />
+    </svg>
   )
 }
 
-function Chip({ k, v, s }: { k: string; v: string; s?: string }) {
-  return (
-    <div className="argus-chip">
-      <div className="row"><span className="k">{k}</span><span className="v">{v}</span></div>
-      {s ? <span className="s">{s}</span> : null}
-    </div>
-  )
-}
-
-function Metric({ k, v, s }: { k: string; v: string; s?: string }) {
-  return <div className="argus-metric"><span className="k">{k}</span><span className="v">{v}</span>{s ? <span className="s">{s}</span> : null}</div>
-}
-
-function Overview({ t, bump }: { t: T; bump: number }) {
+export function ArgusPanel({ t }: { t: T }) {
+  const [tab, setTab] = useState<'overview' | 'processes' | 'history' | 'services'>('overview')
   const [ov, setOv] = useState<any>(null)
-  const [series, setSeries] = useState<number[] | null>(null)
   const [err, setErr] = useState<string | null>(null)
-  useEffect(() => {
-    let live = true
-    const load = async () => {
-      try {
-        const v = await get('/overview')
-        if (live) { setOv(v); setErr(null) }
-      } catch (e) { if (live) setErr(errorMessage(e)) }
-    }
-    void load()
-    const id = setInterval(load, 5000)
-    return () => { live = false; clearInterval(id) }
-  }, [bump])
-  useEffect(() => {
-    let live = true
-    get('/history/metrics', { hours: 1 })
-      .then(m => {
-        const keys: any[] = m?.metrics ?? []
-        const cpuKey = keys.find(x => String(x?.key ?? '').toLowerCase().includes('cpu'))?.key ?? keys[0]?.key
-        if (!cpuKey) return null
-        return get('/history/series', { keys: cpuKey, minutes: 60, points: 90 }).then(s => {
-          const col = s?.series?.[cpuKey] ?? (Array.isArray(s?.series) ? s.series[0] : null)
-          return (col?.mean ?? []).filter((v: unknown) => typeof v === 'number')
-        })
-      })
-      .then(vals => { if (live) setSeries(vals && vals.length > 1 ? vals : null) })
-      .catch(() => { if (live) setSeries(null) })
-    return () => { live = false }
-  }, [bump])
-  if (err) return <div className="argus-error">{err}</div>
-  if (!ov) return <div className="argus-note">{t('loading')}</div>
-  const cpu = ov.cpu ?? {}
-  const mem = ov.memory ?? {}
-  const disk = (ov.disks ?? [])[0] ?? {}
-  const nic = (ov.networkAdapters ?? ov.adapters ?? [])[0] ?? {}
-  const gpu = (ov.gpus ?? [])[0] ?? {}
-  const leaks: any[] = ov.suspectedLeaks ?? ov.leaks ?? []
-  return (
-    <>
-      <div className="argus-dash">
-        <div className="argus-gauges">
-          <Gauge label={t('cpu')} percent={cpu.usagePercent} sub={[cpu.name, fmt(cpu.packageCelsius, 0) + ' °C', fmt(cpu.packageWatts, 0) + ' W'].filter(x => x && x !== '— °C' && x !== '— W').join(' · ')} />
-          <Gauge label={t('memory')} percent={mem.usedPercent} sub={fmt(mem.usedMiB, 0) + ' / ' + fmt(mem.totalMiB, 0) + ' MiB'} />
-          <Gauge label={t('gpu')} percent={gpu.usagePercent} sub={fmt(gpu.dedicatedUsedMiB, 0) + ' / ' + fmt(gpu.dedicatedTotalMiB, 0) + ' MiB'} />
-        </div>
-        <div className="argus-chips">
-          <Chip k={t('disk')} v={fmt(disk.activePercent, 0) + ' %'} s={'R ' + fmt(disk.readKiBps, 0) + ' · W ' + fmt(disk.writeKiBps, 0) + ' KiB/s'} />
-          <Chip k={t('network')} v={'↓ ' + fmt(nic.receiveKiBps, 0) + ' KiB/s'} s={'↑ ' + fmt(nic.sendKiBps, 0) + ' KiB/s'} />
-          <Chip k={t('processCount')} v={String(ov.processes?.count ?? ov.processCount ?? '—')} s={t('uptime') + ' ' + fmt(ov.uptimeHours, 0) + ' ' + t('hours')} />
-        </div>
-      </div>
-      {series ? (
-        <div className="argus-card">
-          <div className="argus-cardhead"><h3>{t('cpuTrend')}</h3><span className="argus-note">max {fmt(Math.max(...series), 0)} %</span></div>
-          <Spark values={series} />
-        </div>
-      ) : null}
-      {leaks.length > 0 ? (
-        <div className="argus-card">
-          <h3>{t('leaks')}</h3>
-          {leaks.map((l, i) => <div key={i} className="argus-note">{l.name} (PID {l.pid}) · {l.kind} {l.count} (+{l.growth}) — {t('leakHint')}</div>)}
-        </div>
-      ) : null}
-      <div className="argus-statusbar argus-statusbar-fixed"><span>{t('sampleAge')}: {fmt(ov.sampleAgeSeconds)} s</span></div>
-    </>
-  )
-}
-
-function Processes({ t, bump, propose }: { t: T; bump: number; propose: (body: any) => void }) {
-  const [rows, setRows] = useState<any[]>([])
+  const [notice, setNotice] = useState<string | null>(null)
+  const [paused, setPaused] = useState(false)
+  const [compact, setCompact] = useState(false)
+  const [filter, setFilter] = useState('')
   const [sort, setSort] = useState('cpu')
-  const [name, setName] = useState('')
-  const [err, setErr] = useState<string | null>(null)
-  const [detail, setDetail] = useState<{ pid: number; info: any } | null>(null)
-  useEffect(() => {
-    let live = true
-    const load = async () => {
-      try {
-        const v = await get('/processes', { sort, limit: 40, name })
-        if (live) { setRows(v?.processes ?? v?.programs ?? []); setErr(null) }
-      } catch (e) { if (live) setErr(errorMessage(e)) }
-    }
-    void load()
-    const id = setInterval(load, 4000)
-    return () => { live = false; clearInterval(id) }
-  }, [sort, name, bump])
-  const showDetail = async (pid: number) => {
-    if (detail?.pid === pid) { setDetail(null); return }
-    try { setDetail({ pid, info: await get('/process', { pid }) }) } catch (e) { setErr(errorMessage(e)) }
-  }
-  return (
-    <>
-      <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-        <span className="argus-note">{t('sortBy')}</span>
-        <select className="argus-select" value={sort} onChange={e => setSort(e.target.value)}>
-          <option value="cpu">{t('cpu')}</option>
-          <option value="memory">{t('memory')}</option>
-          <option value="disk">{t('disk')}</option>
-          <option value="network">{t('network')}</option>
-          <option value="gpu">{t('gpu')}</option>
-        </select>
-        <input className="argus-input" placeholder={t('filterName')} value={name} onChange={e => setName(e.target.value)} style={{ flex: 1 }} />
-      </div>
-      {err ? <div className="argus-error">{err}</div> : null}
-      <table className="argus-table">
-        <thead>
-          <tr><th>{t('name')}</th><th>{t('pid')}</th><th>{t('cpuPercent')}</th><th>{t('memoryMiB')}</th><th>{t('diskRate')}</th><th>{t('netRate')}</th><th>{t('gpuPercent')}</th><th style={{ textAlign: 'right' }}>{t('actions')}</th></tr>
-        </thead>
-        <tbody>
-          {rows.map((p: any) => (
-            <tr key={p.pid ?? p.name}>
-              <td>
-                {p.name}
-                {(p.flags ?? []).map((f: string) => <span key={f} className="argus-flag">{f}</span>)}
-              </td>
-              <td>{p.pid ?? '—'}</td>
-              <td>{fmt(p.cpuPercent)}</td>
-              <td>{fmt(p.memoryMiB, 0)}</td>
-              <td>{fmt(p.diskReadKiBps, 0)}/{fmt(p.diskWriteKiBps, 0)}</td>
-              <td>{fmt(p.networkKiBps, 0)}</td>
-              <td>{fmt(p.gpuPercent)}</td>
-              <td>
-                <div className="argus-row-actions">
-                  {p.pid ? (
-                    <>
-                      <button className="argus-mini" onClick={() => showDetail(p.pid)}>{t('details')}</button>
-                      <select className="argus-select" value="" onChange={e => { if (e.target.value) propose({ op: 'priority', pid: p.pid, priority: e.target.value }); e.target.value = '' }}>
-                        <option value="">{t('priority')}</option>
-                        {['Idle', 'BelowNormal', 'Normal', 'AboveNormal', 'High'].map(c => <option key={c} value={c}>{c}</option>)}
-                      </select>
-                      <button className="argus-mini" onClick={() => propose({ op: 'reveal', pid: p.pid })}>{t('reveal')}</button>
-                      <button className="argus-mini danger" onClick={() => propose({ op: 'kill', pid: p.pid })}>{t('kill')}</button>
-                    </>
-                  ) : null}
-                </div>
-              </td>
-            </tr>
-          ))}
-          {detail ? (
-            <tr className="argus-details">
-              <td colSpan={8}>
-                <div>{t('path')}: {detail.info?.path ?? '—'}</div>
-                <div>{t('publisher')}: {detail.info?.company ?? detail.info?.publisher ?? '—'} · {t('version')}: {detail.info?.version ?? '—'} · {fmt(detail.info?.privateMemoryMiB, 0)} MiB</div>
-                <div>{t('parent')}: {detail.info?.parent?.name ?? '—'} ({detail.info?.parent?.pid ?? '—'})</div>
-                <div>{t('windows')}: {(detail.info?.windows ?? []).map((w: any) => (typeof w === 'string' ? w : w?.title)).filter(Boolean).join(' · ') || '—'}</div>
-              </td>
-            </tr>
-          ) : null}
-          {rows.length === 0 ? <tr><td colSpan={8} className="argus-note">{t('empty')}</td></tr> : null}
-        </tbody>
-      </table>
-    </>
-  )
-}
-
-function History({ t, bump }: { t: T; bump: number }) {
-  const [events, setEvents] = useState<any[] | null>(null)
-  const [procs, setProcs] = useState<any[]>([])
-  const [err, setErr] = useState<string | null>(null)
-  useEffect(() => {
-    let live = true
-    Promise.all([
-      get('/history/events', { hours: 24, limit: 20 }).catch(() => ({ events: [] })),
-      get('/history/processes', { hours: 24, limit: 15 }).catch(() => ({ processes: [] })),
-    ]).then(([e, p]) => {
-      if (!live) return
-      setEvents(e?.events ?? [])
-      setProcs(p?.processes ?? [])
-      setErr(null)
-    }).catch(e => { if (live) setErr(errorMessage(e)) })
-    return () => { live = false }
-  }, [bump])
-  const when = (v: unknown): string => {
-    if (typeof v !== 'string') return '—'
-    const d = new Date(v)
-    return Number.isNaN(d.getTime()) ? v : d.toLocaleString()
-  }
-  return (
-    <>
-      {err ? <div className="argus-error">{err}</div> : null}
-      <div className="argus-card">
-        <h3>{t('busyEvents')}</h3>
-        {events === null ? <div className="argus-note">{t('loading')}</div> : events.length === 0 ? <div className="argus-note">{t('noEvents')}</div> : events.map((e, i) => (
-          <div key={i} className="argus-note">
-            {when(e.from)} – {when(e.to)} · <span className="argus-flag">{e.resource ?? e.kind}</span> {e.kind === 'notRecorded' ? (e.reason ?? '') : <>{t('peak')} {fmt(e.peak)}{e.unit ?? '%'} · {t('topProcess')}: {e.topProgram?.name ?? e.topProcess?.name ?? '—'}{typeof e.topProgram?.sharePercent === 'number' ? ' (' + fmt(e.topProgram.sharePercent) + '%)' : ''}</>}
-          </div>
-        ))}
-      </div>
-      <div className="argus-card">
-        <h3>{t('historyProcesses')}</h3>
-        <table className="argus-table">
-          <thead><tr><th>{t('name')}</th><th>{t('avgCpu')}</th><th>{t('peakMem')}</th></tr></thead>
-          <tbody>
-            {procs.map((p: any, i: number) => <tr key={i}><td>{p.name}</td><td>{fmt(p.cpuAveragePercent ?? p.cpuPercentMean)}</td><td>{fmt(p.memoryPeakMiB ?? p.memoryMiBPeak, 0)}</td></tr>)}
-            {procs.length === 0 ? <tr><td colSpan={3} className="argus-note">{t('empty')}</td></tr> : null}
-          </tbody>
-        </table>
-      </div>
-    </>
-  )
-}
-
-function Services({ t, bump }: { t: T; bump: number }) {
+  const [tree, setTree] = useState(false)
+  const [rows, setRows] = useState<any[]>([])
+  const [sel, setSel] = useState<Set<number>>(new Set())
+  const [detail, setDetail] = useState<any>(null)
+  const [range, setRange] = useState(60)
+  const [keys, setKeys] = useState<string[]>(['cpu', 'memory'])
+  const [series, setSeries] = useState<any>(null)
+  const [events, setEvents] = useState<any[]>([])
   const [services, setServices] = useState<any[]>([])
   const [startup, setStartup] = useState<any[]>([])
-  const [filter, setFilter] = useState('')
-  const [err, setErr] = useState<string | null>(null)
-  useEffect(() => {
-    let live = true
-    Promise.all([
-      get('/services', { limit: 200 }).catch(() => ({ services: [] })),
-      get('/startup').catch(() => ({ items: [] })),
-    ]).then(([s, u]) => {
-      if (!live) return
-      setServices(s?.services ?? [])
-      setStartup(u?.items ?? [])
-      setErr(null)
-    }).catch(e => { if (live) setErr(errorMessage(e)) })
-    return () => { live = false }
-  }, [bump])
-  const shown = services.filter(s => !filter || String(s.displayName ?? s.name ?? '').toLowerCase().includes(filter.toLowerCase()) || String(s.name ?? '').toLowerCase().includes(filter.toLowerCase()))
-  return (
-    <>
-      {err ? <div className="argus-error">{err}</div> : null}
-      <div className="argus-card">
-        <h3>{t('services')}</h3>
-        <input className="argus-input" placeholder={t('filterServices')} value={filter} onChange={e => setFilter(e.target.value)} />
-        <table className="argus-table">
-          <thead><tr><th>{t('name')}</th><th>{t('state')}</th><th>{t('startType')}</th><th>{t('pid')}</th></tr></thead>
-          <tbody>
-            {shown.slice(0, 100).map((s: any, i: number) => (
-              <tr key={i}><td>{s.displayName ?? s.name}<div className="argus-note">{s.name}</div></td><td>{s.state}</td><td>{s.startType}</td><td>{s.pid ?? '—'}</td></tr>
-            ))}
-            {shown.length === 0 ? <tr><td colSpan={4} className="argus-note">{t('empty')}</td></tr> : null}
-          </tbody>
-        </table>
-      </div>
-      <div className="argus-card">
-        <h3>{t('startup')}</h3>
-        <table className="argus-table">
-          <thead><tr><th>{t('name')}</th><th>{t('publisher')}</th><th>{t('location')}</th><th>{t('enabled')}</th></tr></thead>
-          <tbody>
-            {startup.map((u: any, i: number) => (
-              <tr key={i}><td>{u.name}</td><td>{u.publisher ?? '—'}</td><td>{u.location ?? '—'}</td><td>{u.enabled ? t('enabled') : t('disabled')}</td></tr>
-            ))}
-            {startup.length === 0 ? <tr><td colSpan={4} className="argus-note">{t('empty')}</td></tr> : null}
-          </tbody>
-        </table>
-      </div>
-    </>
-  )
-}
-
-export function ArgusPanel({ t }: PanelProps) {
-  const [status, setStatus] = useState<any>(null)
-  const [tab, setTab] = useState<'overview' | 'processes' | 'history' | 'services'>('overview')
-  const [error, setError] = useState<string | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
-  const [confirm, setConfirm] = useState<{ nonce: string; summary: string; detail?: { op: string; pid?: number; priority?: string; path?: string; label?: string } } | null>(null)
+  const [diskIdx, setDiskIdx] = useState(0)
+  const [netIdx, setNetIdx] = useState(0)
+  const [confirm, setConfirm] = useState<{ nonces: string[]; summary: string } | null>(null)
   const [busy, setBusy] = useState(false)
-  const [installPhase, setInstallPhase] = useState<string | null>(null)
-  const [showConfig, setShowConfig] = useState(false)
-  const [bump, setBump] = useState(0)
+  const [alertOpen, setAlertOpen] = useState(true)
+  const searchRef = useRef<HTMLInputElement>(null)
 
-  const refreshStatus = useCallback(async () => {
-    try { setStatus(await get('/status')); setError(null) } catch (e) { setError(errorMessage(e)) }
+  const loadOverview = useCallback(async () => {
+    try { setOv(await get('/overview')); setErr(null) } catch (e) { setErr(errorMessage(e)) }
   }, [])
   useEffect(() => {
-    void refreshStatus()
-    const id = setInterval(refreshStatus, 5000)
+    void loadOverview()
+    void get('/processes', { sort: 'cpu', limit: 5 }).then(v => setRows(v?.processes ?? [])).catch(() => undefined)
+    void get('/history', { keys: 'cpu,memory,diskRead,diskWrite,netRx,netTx', minutes: 60, points: 90 }).then(setSeries).catch(() => undefined)
+    if (paused) return
+    const id = setInterval(loadOverview, 5000)
     return () => clearInterval(id)
-  }, [refreshStatus])
+  }, [loadOverview, paused])
+  useEffect(() => {
+    if (tab !== 'processes') return
+    const load = async () => {
+      try { const v = await get('/processes', { sort, limit: compact ? 60 : 40, name: filter }); setRows(v?.processes ?? []); setErr(null) } catch (e) { setErr(errorMessage(e)) }
+    }
+    void load()
+    if (paused) return
+    const id = setInterval(load, 4000)
+    return () => clearInterval(id)
+  }, [tab, sort, filter, compact, paused])
+  useEffect(() => {
+    if (tab !== 'history') return
+    void get('/history', { keys: keys.join(','), minutes: range, points: 90 }).then(setSeries).catch(() => setSeries(null))
+    void get('/events', { hours: Math.max(1, Math.round(range / 60)) }).then(v => setEvents(v?.events ?? [])).catch(() => setEvents([]))
+  }, [tab, range, keys])
+  useEffect(() => {
+    if (tab !== 'services') return
+    void get('/services').then(v => setServices(v?.services ?? [])).catch(() => setServices([]))
+    void get('/startup').then(v => setStartup(v?.startup ?? [])).catch(() => setStartup([]))
+  }, [tab])
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === '/' && !(e.target instanceof HTMLInputElement)) { e.preventDefault(); searchRef.current?.focus() }
+      if (e.key === 'Escape') { setConfirm(null); setDetail(null) }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
   useEffect(() => {
     if (!notice) return
-    const id = setTimeout(() => setNotice(null), 4000)
+    const id = setTimeout(() => setNotice(null), 3500)
     return () => clearTimeout(id)
   }, [notice])
 
-  const propose = async (body: any) => {
-    setBusy(true); setError(null)
-    try { setConfirm(await post('/operations/propose', body)) }
-    catch (e) { setError(errorMessage(e)) }
+  const proposeMany = async (bodies: any[], summary: string) => {
+    setBusy(true); setErr(null)
+    try {
+      const nonces: string[] = []
+      for (const b of bodies) { const p = await post('/operations/propose', b); nonces.push(p.nonce) }
+      setConfirm({ nonces, summary })
+    } catch (e) { setErr(errorMessage(e)) }
     finally { setBusy(false) }
   }
   const doConfirm = async () => {
     if (!confirm) return
     setBusy(true)
     try {
-      await post('/operations/confirm', { nonce: confirm.nonce })
-      setNotice(t('operationDone'))
-      setConfirm(null)
-      setBump(b => b + 1)
-      void refreshStatus()
-    } catch (e) {
-      setError(t('operationFailed') + ' — ' + errorMessage(e))
-      setConfirm(null)
-    } finally { setBusy(false) }
-  }
-  const startInstall = async (channel: string) => {
-    setBusy(true); setInstallPhase('fetching-release'); setError(null)
-    const poll = setInterval(() => {
-      get('/install/progress').then(p => setInstallPhase(p?.phase ?? null)).catch(() => undefined)
-    }, 1000)
-    try {
-      await post('/install', { channel })
-      setNotice(t('installDone'))
-      await refreshStatus()
-      setBump(b => b + 1)
-    } catch (e) { setError(t('installFailed') + ' — ' + errorMessage(e)) }
-    finally { clearInterval(poll); setInstallPhase(null); setBusy(false) }
-  }
-  const launch = async () => {
-    setBusy(true)
-    try {
-      await post('/launch', { hidden: true })
-      setNotice(t('launch'))
-      setTimeout(() => { void refreshStatus(); setBump(b => b + 1) }, 1500)
-    } catch (e) { setError(errorMessage(e)) }
+      for (const n of confirm.nonces) await post('/operations/confirm', { nonce: n })
+      setNotice(t('confirm')); setConfirm(null); setSel(new Set())
+      void loadOverview()
+    } catch (e) { setErr(errorMessage(e)); setConfirm(null) }
     finally { setBusy(false) }
   }
-  const copyConfig = async () => {
-    const path = status?.installed?.path
-    if (!path) return
-    const config = JSON.stringify({ mcpServers: { argus: { command: path, args: ['--mcp'] } } }, null, 2)
-    try { await navigator.clipboard.writeText(config); setNotice(t('copied')) }
-    catch { setShowConfig(true) }
-  }
 
-  const state: string = status?.engine?.state ?? 'unknown'
-  const ok = state === 'ok'
-  const installed = status?.installed
-  const mcpConfigText = installed ? JSON.stringify({ mcpServers: { argus: { command: installed.path, args: ['--mcp'] } } }, null, 2) : ''
+  const treeRows = useMemo(() => {
+    if (!tree) return rows.map(r => ({ ...r, depth: 0 }))
+    const byPid = new Map(rows.map(r => [r.pid, r]))
+    const out: any[] = []
+    const walk = (r: any, depth: number) => { out.push({ ...r, depth }); rows.filter(c => c.parentPid === r.pid && byPid.has(c.pid)).forEach(c => walk(c, depth + 1)) }
+    rows.filter(r => !byPid.has(r.parentPid)).forEach(r => walk(r, 0))
+    return out
+  }, [rows, tree])
+
+  const leaks: any[] = ov?.suspectedLeaks ?? []
+  const disks: any[] = ov?.disks ?? []
+  const nets: any[] = ov?.networkAdapters ?? []
+  const disk = disks[diskIdx] ?? disks[0] ?? {}
+  const net = nets[netIdx] ?? nets[0] ?? {}
+  const cpuSeries = series?.series?.cpu?.mean ?? []
+  const memSeries = series?.series?.memory?.mean ?? []
 
   return (
-    <div className="argus-panel">
-      <div className="argus-head">
-        <h2><ArgusIcon />{t('title')}</h2>
-        {status?.mock ? <span className="argus-badge mock">MOCK</span> : null}
-        <span className={'argus-badge ' + (STATE_BADGE[state] ?? 'err')}>{t(STATE_LABEL[state] ?? 'stateUnknown')}</span>
-        <button className="argus-btn" onClick={() => { void refreshStatus(); setBump(b => b + 1) }}>{t('refresh')}</button>
+    <div className="p-panel">
+      <div className="p-head">
+        <h1><ArgusIcon /> {t('title')}</h1>
+        <span className={'p-badge' + (ov ? '' : ' warn')}>{ov ? t('engineOk') : t('engineOffline')}</span>
+        <span className="sp" />
+        <button className="p-btn" onClick={() => void loadOverview()}>{t('refresh')}</button>
       </div>
-      {ok ? (
-        <div className="argus-tabs">
-          {(['overview', 'processes', 'history', 'services'] as const).map(k => (
-            <button key={k} className={'argus-tab' + (tab === k ? ' active' : '')} onClick={() => setTab(k)}>
-              {t(k === 'overview' ? 'tabOverview' : k === 'processes' ? 'tabProcesses' : k === 'history' ? 'tabHistory' : 'tabServices')}
-            </button>
-          ))}
+      <div className="p-cmdbar">
+        <span className="p-search">⌕<input ref={searchRef} placeholder={t('filterName')} value={filter} onChange={e => { setFilter(e.target.value); setTab('processes') }} /></span>
+        <span className="sp" />
+        <span className="p-seg">
+          <button className={compact ? '' : 'on'} onClick={() => setCompact(false)}>{t('comfort')}</button>
+          <button className={compact ? 'on' : ''} onClick={() => setCompact(true)}>{t('compact')}</button>
+        </span>
+        <button className="p-btn" onClick={() => setPaused(!paused)}>{paused ? t('resumeSampling') : t('pause')}</button>
+        <span className="p-kbd">/</span>
+      </div>
+      {err ? <div className="p-error">{err}</div> : null}
+      {notice ? <div className="p-success">{notice}</div> : null}
+      {leaks.length > 0 && alertOpen ? (
+        <div className="p-alert">● {t('leaks')}: {leaks.map((l: any) => l.name + ' (PID ' + l.pid + ') ' + l.count + ' (+' + l.growth + ')').join('; ')}
+          <button className="x" onClick={() => setAlertOpen(false)}>{t('collapse')}</button>
         </div>
       ) : null}
-      <div className="argus-scroll">
-        {status && (status.hostVersion ?? '') !== __PLUGIN_VERSION__ ? <div className="argus-error">{t('restartNeeded')}</div> : null}
-        {status?.mock ? <div className="argus-note">{t('mockBanner')}</div> : null}
-        {status?.notices?.includes('aiAccessPreseeded') ? <div className="argus-note">{t('noticePreseeded')}</div> : null}
-        {error ? <div className="argus-error">{error}</div> : null}
-        {notice ? <div className="argus-success">{notice}</div> : null}
-        {!status ? <div className="argus-note">{t('loading')}</div> : null}
-
-        {status && !installed ? (
-          <div className="argus-card">
-            <h3>{t('stateNotInstalled')}</h3>
-            <div className="argus-note">{t('autoProvision')}</div>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button className="argus-btn primary" disabled={busy} onClick={() => void startInstall('auto')}>{t('installNow')}</button>
-              <button className="argus-btn" disabled={busy} onClick={() => void startInstall('installer')}>{t('installInstaller')}</button>
-            </div>
-            {installPhase ? <div className="argus-note">{t('installing')} {installPhase}</div> : null}
-          </div>
-        ) : null}
-
-        {status && installed && !ok ? (
-          <div className="argus-card">
-            <h3>{t(STATE_LABEL[state] ?? 'stateUnknown')}</h3>
-            <div className="argus-note">{t(GUIDE[state] ?? 'guideUnknown')}</div>
-            {state === 'not-running' ? <button className="argus-btn primary" disabled={busy} onClick={() => void launch()}>{t('launch')}</button> : null}
-            {state === 'access-off' ? (
-              <>
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <button className="argus-btn" onClick={() => void copyConfig()}>{t('copyConfig')}</button>
-                  <button className="argus-btn" disabled={busy} onClick={() => propose({ op: 'open-window' })}>{t('openWindow')}</button>
-                </div>
-                {showConfig ? <pre className="argus-note" style={{ whiteSpace: 'pre-wrap' }}>{mcpConfigText}</pre> : null}
-              </>
-            ) : null}
-            {state === 'version-mismatch' || state === 'busy' || state === 'warming-up' ? (
-              <button className="argus-btn" onClick={() => { void refreshStatus(); setBump(b => b + 1) }}>{t('refresh')}</button>
-            ) : null}
-          </div>
-        ) : null}
-
-        {ok && tab === 'overview' ? <Overview t={t} bump={bump} /> : null}
-        {ok && tab === 'processes' ? <Processes t={t} bump={bump} propose={propose} /> : null}
-        {ok && tab === 'history' ? <History t={t} bump={bump} /> : null}
-        {ok && tab === 'services' ? <Services t={t} bump={bump} /> : null}
+      <div className="p-tabs">
+        {(['overview', 'processes', 'history', 'services'] as const).map(k => (
+          <button key={k} className={'p-tab' + (tab === k ? ' on' : '')} onClick={() => setTab(k)}>{t(k)}</button>
+        ))}
       </div>
-      <div className="argus-foot">
-        {installed ? (
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <button className="argus-btn" disabled={busy} onClick={() => propose({ op: 'open-window' })}>{t('openWindow')}</button>
-            <span className="argus-note" style={{ flex: 1 }}>{installed.version ? 'v' + installed.version : ''}{status?.engineSource === 'bundled' ? ' · ' + t('engineBundled') : ''}</span>
+      <div className="p-scroll">
+        {tab === 'overview' ? (
+          <div className="p-bento">
+            <div className="p-card c-cpu">
+              <div className="p-lab">CPU <span className="dot" /></div>
+              <div className="p-gaugerow">
+                <Gauge pct={ov?.cpu?.usagePercent ?? 0} />
+                <div>
+                  <div className="p-big">{fmt(ov?.cpu?.usagePercent)}<small>%</small></div>
+                  <div className="p-sub">{ov?.cpu?.name ?? ''} · {ov?.cpu?.cores ?? '—'} cores</div>
+                </div>
+              </div>
+              <div className="p-cores">{(ov?.cpu?.perCore ?? []).map((v: number, i: number) => <i key={i} style={{ height: Math.max(4, Math.min(100, v)) + '%' }} title={fmt(v) + '%'} />)}</div>
+              <div className="p-ticks"><span>{ov?.cpu?.cores ?? '—'} cores</span>{(ov?.cpu?.frequencyMhz ?? 0) > 0 ? <span>{fmt(ov?.cpu?.frequencyMhz, 0)} MHz</span> : null}</div>
+            </div>
+            <div className="p-card c-mem">
+              <div className="p-lab">{t('memory')}</div>
+              <div className="p-big">{fmt(ov?.memory?.usedPercent, 0)}<small>%</small></div>
+              <div className="p-membar"><i style={{ width: (ov?.memory?.usedPercent ?? 0) + '%', background: 'var(--dsw-alias-bg-brand, #2563eb)' }} /></div>
+              <div className="p-legend"><span>{t('used')} <b>{fmt((ov?.memory?.usedMiB ?? 0) / 1024, 1)}</b></span><span>{t('total')} <b>{fmt((ov?.memory?.totalMiB ?? 0) / 1024, 1)} GiB</b></span></div>
+            </div>
+            {(ov?.gpus?.length ?? 0) > 0 ? (
+              <div className="p-card c-gpu">
+                <div className="p-lab">GPU</div>
+                <div className="p-big">{fmt(ov?.gpus?.[0]?.usagePercent ?? 0, 0)}<small>%</small></div>
+                <div className="p-sub">{fmt((ov?.gpus?.[0]?.dedicatedUsedMiB ?? 0) / 1024, 1)} / {fmt((ov?.gpus?.[0]?.dedicatedTotalMiB ?? 0) / 1024, 1)} GiB</div>
+                <Spark values={series?.series?.cpu?.mean ?? []} />
+              </div>
+            ) : null}
+            <div className="p-card c-net">
+              <div className="p-lab">{t('network')}
+                <select className="p-select" style={{ height: 22, fontSize: 10 }} value={netIdx} onChange={e => setNetIdx(Number(e.target.value))}>
+                  {nets.map((n: any, i: number) => <option key={i} value={i}>{n.name}</option>)}
+                </select>
+              </div>
+              <div className="p-big" style={{ fontSize: 22 }}>↓ {fmt(net.receiveKiBps, 0)}<small> KiB/s</small></div>
+              <div className="p-sub">↑ {fmt(net.sendKiBps, 0)} KiB/s</div>
+              <Spark values={series?.series?.netRx?.mean ?? []} />
+            </div>
+            <div className={'p-card c-disk' + ((ov?.gpus?.length ?? 0) > 0 ? '' : ' wide')}>
+              <div className="p-lab">{t('disk')}
+                <select className="p-select" style={{ height: 22, fontSize: 10 }} value={diskIdx} onChange={e => setDiskIdx(Number(e.target.value))}>
+                  {disks.map((d: any, i: number) => <option key={i} value={i}>{d.name || d.mount}</option>)}
+                </select>
+              </div>
+              <div className="p-big" style={{ fontSize: 22 }}>{fmt(disk.readKiBps, 0)}<small> R KiB/s</small></div>
+              <div className="p-sub">W {fmt(disk.writeKiBps, 0)} KiB/s · {fmt((disk.availableBytes ?? 0) / 1073741824, 0)} GiB free</div>
+              <Spark values={series?.series?.diskRead?.mean ?? []} />
+            </div>
+            <div className="p-card c-proc">
+              <div className="p-lab">{t('processes')} · top 5 <button className="p-more" onClick={() => setTab('processes')}>{t('viewAll').replace('{n}', String(ov?.processes?.count ?? rows.length))}</button></div>
+              <table className="p-table">
+                <thead><tr><th>{t('name')}</th><th className="n">PID</th><th className="n">CPU %</th><th className="n">{t('memoryMiB')}</th><th className="n">{t('diskRate')}</th></tr></thead>
+                <tbody>
+                  {rows.slice(0, 5).map((r: any) => (
+                    <tr key={r.pid}><td className="nm">{r.name}</td><td className="n">{r.pid}</td><td className={'n ' + heat(r.cpuPercent ?? 0, 30, 8)}>{fmt(r.cpuPercent)}</td><td className="n">{fmt(r.memoryMiB, 0)}</td><td className="n">{fmt(r.diskReadKiBps, 0)}/{fmt(r.diskWriteKiBps, 0)}</td></tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         ) : null}
-        <div className="argus-note">{t('openNativeHint')}</div>
-        <div className="argus-note">{t('privacyNote')}</div>
+        {tab === 'processes' ? (
+          <>
+            <div className="p-toolbar">
+              <span className="p-note">{t('sortBy')}</span>
+              <select className="p-select" value={sort} onChange={e => setSort(e.target.value)}>
+                <option value="cpu">CPU</option><option value="memory">{t('memory')}</option><option value="disk">{t('disk')}</option>
+              </select>
+              <span className="p-seg">
+                <button className={tree ? '' : 'on'} onClick={() => setTree(false)}>{t('flat')}</button>
+                <button className={tree ? 'on' : ''} onClick={() => setTree(true)}>{t('tree')}</button>
+              </span>
+              <span style={{ flex: 1 }} />
+              <span className="p-note">{rows.length} / {ov?.processes?.count ?? '—'}</span>
+            </div>
+            {sel.size > 0 ? (
+              <div className="p-batch">
+                <span>{t('selectedN').replace('{n}', String(sel.size))}</span>
+                <button className="p-btn mini danger" disabled={busy} onClick={() => void proposeMany([...sel].map(pid => ({ op: 'kill', pid })), t('batchKill').replace('{n}', String(sel.size)))}>{t('batchKill').replace('{n}', String(sel.size))}</button>
+                <select className="p-select" style={{ height: 22, fontSize: 11 }} defaultValue="" onChange={e => { const v = e.target.value; if (v) void proposeMany([...sel].map(pid => ({ op: 'priority', pid, priority: v })), t('batchPriority').replace('{n}', String(sel.size))); e.target.value = '' }}>
+                  <option value="">{t('batchPriority')}</option>
+                  {['Idle', 'BelowNormal', 'Normal', 'AboveNormal', 'High'].map(c => <option key={c} value={c}>{c}</option>)}
+                </select>
+                <button className="p-btn mini" onClick={() => setSel(new Set())}>{t('cancel')}</button>
+              </div>
+            ) : null}
+            <table className="p-table">
+              <thead><tr><th style={{ width: 28 }}><input type="checkbox" className="p-check" checked={sel.size > 0 && sel.size === rows.length} onChange={e => setSel(e.target.checked ? new Set(rows.map(r => r.pid)) : new Set())} /></th><th>{t('name')}</th><th className="n">PID</th><th className="n">CPU %</th><th className="n">{t('memoryMiB')}</th><th className="n">{t('diskRate')}</th><th className="n">{t('actions')}</th></tr></thead>
+              <tbody>
+                {treeRows.map((r: any) => (
+                  <tr key={r.pid} className={sel.has(r.pid) ? 'sel' : ''}>
+                    <td><input type="checkbox" className="p-check" checked={sel.has(r.pid)} onChange={e => { const n = new Set(sel); if (e.target.checked) n.add(r.pid); else n.delete(r.pid); setSel(n) }} /></td>
+                    <td className="nm"><span className="p-tree-indent" style={{ width: (r.depth ?? 0) * 14 }} />{r.name}</td>
+                    <td className="n">{r.pid}</td>
+                    <td className={'n ' + heat(r.cpuPercent ?? 0, 30, 8)}>{fmt(r.cpuPercent)}</td>
+                    <td className={'n ' + heat(r.memoryMiB ?? 0, 800, 300)}>{fmt(r.memoryMiB, 0)}</td>
+                    <td className="n">{fmt(r.diskReadKiBps, 0)}/{fmt(r.diskWriteKiBps, 0)}</td>
+                    <td className="n">
+                      <button className="p-btn mini" onClick={() => setDetail(detail?.pid === r.pid ? null : r)}>{t('details')}</button>{' '}
+                      <button className="p-btn mini danger" disabled={busy} onClick={() => void proposeMany([{ op: 'kill', pid: r.pid }], t('kill') + ' ' + r.name + ' (PID ' + r.pid + ')')}>{t('kill')}</button>
+                    </td>
+                  </tr>
+                ))}
+                {detail ? (
+                  <tr><td colSpan={7} className="p-note" style={{ padding: 10 }}>
+                    {detail.exe ?? ''} · parent {detail.parentPid ?? '—'} · children {(detail.children ?? []).length} · {detail.status}
+                    {detail.cmd?.length ? <div className="p-mono" style={{ fontSize: 10, marginTop: 4 }}>{detail.cmd.join(' ')}</div> : null}
+                  </td></tr>
+                ) : null}
+              </tbody>
+            </table>
+          </>
+        ) : null}
+        {tab === 'history' ? (
+          <div style={{ padding: '14px 20px', display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div className="p-toolbar" style={{ padding: 0 }}>
+              <span className="p-note">{t('range')}</span>
+              <span className="p-seg">{[15, 60, 360, 1440].map(m => <button key={m} className={range === m ? 'on' : ''} onClick={() => setRange(m)}>{m < 60 ? m + 'm' : m / 60 + 'h'}</button>)}</span>
+              <span className="p-note" style={{ marginLeft: 12 }}>{t('metrics')}</span>
+              {['cpu', 'memory', 'diskRead', 'diskWrite', 'netRx', 'netTx'].map(k => (
+                <label key={k} className="p-note" style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
+                  <input type="checkbox" className="p-check" checked={keys.includes(k)} onChange={e => setKeys(e.target.checked ? [...keys, k] : keys.filter(x => x !== k))} />{k}
+                </label>
+              ))}
+            </div>
+            {keys.map(k => (
+              <div className="p-card" key={k}>
+                <div className="p-lab">{k} <span>{fmt(Math.max(...(series?.series?.[k]?.max ?? [0]).filter((v: any) => typeof v === 'number')), 1)}</span></div>
+                <Spark values={series?.series?.[k]?.mean ?? []} />
+                <div className="p-ticks"><span>-{range < 60 ? range + 'm' : range / 60 + 'h'}</span><span>now</span></div>
+              </div>
+            ))}
+            <div className="p-card">
+              <div className="p-lab">{t('events')}</div>
+              {events.length === 0 ? <div className="p-note">{t('noEvents')}</div> : events.map((e: any, i: number) => (
+                <div key={i} className="p-note">{new Date(e.from * 1000).toLocaleString()} → {new Date(e.to * 1000).toLocaleTimeString()} · {e.kind} peak {fmt(e.peak)}%</div>
+              ))}
+            </div>
+          </div>
+        ) : null}
+        {tab === 'services' ? (
+          <div style={{ padding: '14px 20px', display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div className="p-card">
+              <div className="p-lab">{t('services')} · {services.length}</div>
+              <table className="p-table">
+                <thead><tr><th>{t('name')}</th><th>{t('state')}</th><th>{t('startType')}</th></tr></thead>
+                <tbody>{services.slice(0, 80).map((s: any, i: number) => <tr key={i}><td className="nm">{s.name}</td><td>{s.state}</td><td>{s.startType ?? '—'}</td></tr>)}</tbody>
+              </table>
+            </div>
+            <div className="p-card">
+              <div className="p-lab">{t('startup')} · {startup.length}</div>
+              <table className="p-table">
+                <thead><tr><th>{t('name')}</th><th>{t('location')}</th></tr></thead>
+                <tbody>{startup.map((s: any, i: number) => <tr key={i}><td className="nm">{s.name}</td><td className="p-mono" style={{ fontSize: 10 }}>{s.location}</td></tr>)}</tbody>
+              </table>
+            </div>
+          </div>
+        ) : null}
+      </div>
+      <div className="p-status">
+        <span className="led">●</span>
+        <span>{t('sampleAge')}: {fmt(ov?.sampleAgeSeconds)}s</span>
+        <span>{ov?.processes?.count ?? '—'} {t('processes')}</span>
+        <span>{t('uptime')} {fmt(ov?.uptimeHours, 0)}{t('hours')}</span>
+        <span>{leaks.length} ALERTS</span>
       </div>
       {confirm ? (
-        <div className="argus-modal-mask" onClick={() => setConfirm(null)}>
-          <div className="argus-modal" onClick={e => e.stopPropagation()}>
+        <div className="p-modal-mask" onClick={() => setConfirm(null)}>
+          <div className="p-modal" onClick={e => e.stopPropagation()}>
             <h3>{t('confirmTitle')}</h3>
-            <div className="summary">{(() => {
-              const d = confirm.detail
-              if (!d) return confirm.summary
-              const fill = (s: string) => s.replace('{label}', d.label ?? '').replace('{pid}', String(d.pid ?? '')).replace('{priority}', d.priority ?? '').replace('{path}', d.path ?? '')
-              if (d.op === 'kill') return fill(t('opKillSummary'))
-              if (d.op === 'priority') return fill(t('opPrioritySummary'))
-              if (d.op === 'reveal') return fill(t('opRevealSummary'))
-              return t('opOpenSummary')
-            })()}</div>
-            <div className="argus-note">{t('confirmHint')}</div>
+            <div className="summary">{confirm.summary}</div>
+            <div className="p-note">{t('confirmHint')}</div>
             <div className="row">
-              <button className="argus-btn" onClick={() => setConfirm(null)}>{t('cancel')}</button>
-              <button className="argus-btn danger" disabled={busy} onClick={() => void doConfirm()}>{t('confirm')}</button>
+              <button className="p-btn" onClick={() => setConfirm(null)}>{t('cancel')}</button>
+              <button className="p-btn primary" disabled={busy} onClick={() => void doConfirm()}>{t('confirm')}</button>
             </div>
           </div>
         </div>
