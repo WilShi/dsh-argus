@@ -91,6 +91,25 @@ test('bundled engine resolves from the checkout', () => {
 })
 
 
+
+test('preview kind detection, csv parse, json pretty', async () => {
+  const { detectKind, parseCsv, prettyJson, mimeFor } = await import('../src/client/preview.ts')
+  assert.equal(detectKind('README.md'), 'markdown')
+  assert.equal(detectKind('page.HTML'), 'html')
+  assert.equal(detectKind('pic.png'), 'image')
+  assert.equal(detectKind('data.csv'), 'csv')
+  assert.equal(detectKind('conf.json'), 'json')
+  assert.equal(detectKind('main.rs'), 'code')
+  assert.equal(detectKind('notes.txt'), 'text')
+  assert.equal(detectKind('archive.zip'), 'text')
+  assert.equal(mimeFor('a.svg'), 'image/svg+xml')
+  const rows = parseCsv('a,b\n1,"x,y"\n2,"he said ""hi"""\n')
+  assert.deepEqual(rows, [['a', 'b'], ['1', 'x,y'], ['2', 'he said "hi"']])
+  assert.deepEqual(parseCsv('a\tb\n1\t2\n'), [['a', 'b'], ['1', '2']])
+  assert.equal(prettyJson('{"a":1}'), '{\n  "a": 1\n}')
+  assert.equal(prettyJson('{bad'), null)
+})
+
 test('zh/en locale dictionaries have identical key sets', async () => {
   const mod: any = await import('../src/client/locales.ts')
   const zh = Object.keys(mod.zh ?? mod.default?.zh ?? {}).sort()

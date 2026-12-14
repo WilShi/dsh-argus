@@ -2,7 +2,10 @@
  * full-height listing with sticky header, side preview/state pane, status
  * bar. Whole-computer search over the Arke index; read-only by design. */
 import { useCallback, useEffect, useState } from 'react'
+import { marked } from 'marked'
+import DOMPurify from 'dompurify'
 import { get, post, errorMessage } from './api.ts'
+import { detectKind, parseCsv, prettyJson } from './preview.ts'
 
 type T = (key: string) => string
 
@@ -44,6 +47,8 @@ export function ArkePanel({ t }: { t: T }) {
   const [browse, setBrowse] = useState<any>(null)
   const [browsing, setBrowsing] = useState(false)
   const [preview, setPreview] = useState<any>(null)
+  const [rendered, setRendered] = useState(true)
+  const [wrap, setWrap] = useState(true)
   const [selected, setSelected] = useState<string | null>(null)
 
   const refresh = useCallback(async () => {
@@ -77,9 +82,24 @@ export function ArkePanel({ t }: { t: T }) {
   }
   const openPreview = async (p: string) => {
     setSelected(p.split(/[\\/]/).pop() ?? null)
-    try { const r = await get('/fs/preview', { path: p }); setPreview({ name: p, ...r }) }
+    const kind = detectKind(p)
+    try {
+      const r = (kind === 'image' || kind === 'audio' || kind === 'video')
+        ? await get('/fs/raw', { path: p })
+        : await get('/fs/preview', { path: p })
+      setPreview({ name: p, kind, ...r })
+      setRendered(true)
+    } catch (e) { setError(errorMessage(e)) }
+  }
+  const copyText = async (text: string) => {
+    try { await navigator.clipboard.writeText(text); setNotice(t('pvCopied')) }
     catch (e) { setError(errorMessage(e)) }
   }
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setPreview(null) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
   const doSearch = async () => {
     if (!query.trim()) return
     setSearching(true); setError(null)
@@ -203,8 +223,44 @@ export function ArkePanel({ t }: { t: T }) {
           {preview ? (
             <>
               <h3 className="argus-side-title">{preview.name}</h3>
-              {preview.tooLarge ? <div className="argus-note">{t('fsTooLarge')}</div> : preview.binary ? <div className="argus-note">{t('fsBinary')}</div> : <pre className="argus-pre">{preview.text}</pre>}
-              <button className="argus-btn" onClick={() => setPreview(null)}>{t('fsClosePreview')}</button>
+              <div className="argus-preview-toolbar">
+                <span className="argus-badge">{preview.kind}</span>
+                <span className="argus-note">{fmtSize(preview.size)}</span>
+                {(preview.kind === 'markdown' || preview.kind === 'html') && preview.text !== undefined ? (
+                  <button className="argus-mini" onClick={() => setRendered(!rendered)}>{rendered ? t('pvSource') : t('pvRendered')}</button>
+                ) : null}
+                {preview.text !== undefined ? <button className="argus-mini" onClick={() => void copyText(preview.text)}>{t('pvCopy')}</button> : null}
+                {(preview.kind === 'code' || preview.kind === 'text' || preview.kind === 'json') ? (
+                  <button className="argus-mini" onClick={() => setWrap(!wrap)}>{wrap ? t('pvNowrap') : t('pvWrap')}</button>
+                ) : null}
+                <button className="argus-mini" disabled={busy} onClick={() => void openInArke(preview.name)}>{t('arkeOpen')}</button>
+                <button className="argus-mini" onClick={() => setPreview(null)}>{t('fsClosePreview')}</button>
+              </div>
+              {preview.tooLarge ? <div className="argus-note">{preview.kind === 'image' || preview.kind === 'audio' || preview.kind === 'video' ? t('pvRawTooLarge') : t('fsTooLarge')}</div>
+                : preview.binary ? <div className="argus-note">{t('fsBinary')}</div>
+                : preview.kind === 'markdown' ? (rendered
+                  ? <div className="argus-md" dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(String(marked.parse(preview.text ?? ''))) }} />
+                  : <pre className={'argus-pre' + (wrap ? ' argus-wrap' : '')}>{preview.text}</pre>)
+                : preview.kind === 'html' ? (rendered
+                  ? <iframe className="argus-iframe" sandbox="" srcDoc={preview.text ?? ''} title={preview.name} />
+                  : <pre className={'argus-pre' + (wrap ? ' argus-wrap' : '')}>{preview.text}</pre>)
+                : preview.kind === 'image' ? <img className="argus-img" src={'data:' + preview.mime + ';base64,' + preview.base64} alt={preview.name} />
+                : preview.kind === 'audio' ? <audio controls style={{ width: '100%' }} src={'data:' + preview.mime + ';base64,' + preview.base64} />
+                : preview.kind === 'video' ? <video controls className="argus-img" src={'data:' + preview.mime + ';base64,' + preview.base64} />
+                : preview.kind === 'csv' ? (
+                  <table className="argus-table">
+                    <thead><tr>{(parseCsv(preview.text ?? '')[0] ?? []).map((h: string, i: number) => <th key={i}>{h}</th>)}</tr></thead>
+                    <tbody>{parseCsv(preview.text ?? '').slice(1).map((r: string[], i: number) => <tr key={i}>{r.map((c: string, j: number) => <td key={j}>{c}</td>)}</tr>)}</tbody>
+                  </table>
+                )
+                : preview.kind === 'json' ? <pre className="argus-pre argus-wrap">{prettyJson(preview.text ?? '') ?? preview.text}</pre>
+                : (
+                  <pre className={'argus-pre argus-code' + (wrap ? ' argus-wrap' : '')}>
+                    {(preview.text ?? '').split('\n').map((ln: string, i: number) => (
+                      <span key={i} className="argus-line"><span className="argus-ln">{i + 1}</span>{ln}</span>
+                    ))}
+                  </pre>
+                )}
             </>
           ) : (
             <>

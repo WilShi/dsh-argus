@@ -8,6 +8,7 @@ import type { PanelBridge } from './bridge.ts'
 import type { Installer } from './install.ts'
 import { validatePid } from './operations.ts'
 import { readdir, stat, readFile } from 'node:fs/promises'
+import { mimeFor } from '../client/preview.ts'
 import { dirname, join } from 'node:path'
 
 export interface ApiDeps {
@@ -160,6 +161,16 @@ export function createApiHandler(deps: ApiDeps): (req: IncomingMessage, res: Ser
             const buf = await readFile(p)
             if (buf.includes(0)) return sendJson(res, 200, { binary: true, size: st.size })
             return sendJson(res, 200, { text: buf.toString('utf8'), size: st.size })
+          }
+          case '/api/fs/raw': {
+            const p = q.get('path') ?? ''
+            if (!p.trim()) throw new OpError('bad-request', 'path must be non-empty')
+            let st
+            try { st = await stat(p) } catch (e: any) { throw new OpError(e?.code === 'ENOENT' ? 'not-found' : 'access-denied', 'cannot stat ' + p) }
+            if (st.isDirectory()) throw new OpError('bad-request', 'path is a directory')
+            if (st.size > 20 * 1024 * 1024) return sendJson(res, 200, { tooLarge: true, size: st.size })
+            const buf = await readFile(p)
+            return sendJson(res, 200, { mime: mimeFor(p), base64: buf.toString('base64'), size: st.size })
           }
           case '/api/arke/status':
             return sendJson(res, 200, await deps.arke.status())

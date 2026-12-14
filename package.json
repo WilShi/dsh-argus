@@ -1,6 +1,6 @@
 {
   "name": "dsh-argus",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Argus + Arke Windows tools for DeepSeek Harness: in-DSH system monitor and file-explorer panels, agent diagnostics and whole-computer search over official local APIs, confirmation-gated operations.",
   "type": "module",
   "main": "lib/index.js",
@@ -68,5 +68,9 @@
     "type": "git",
     "url": "git+https://github.com/WilShi/dsh-argus.git"
   },
-  "homepage": "https://github.com/WilShi/dsh-argus#readme"
+  "homepage": "https://github.com/WilShi/dsh-argus#readme",
+  "dependencies": {
+    "dompurify": "^3.5.1",
+    "marked": "^18.4.1"
+  }
 }

@@ -27,7 +27,8 @@
 
 - 左导航 **Arke** 行 + 全局面板 + 右侧栏标签：基于 Arke 索引的全盘搜索（ext:/size:/dm: 语法）、当前窗口/标签/pane 状态、在 Arke 中打开。
 - Agent 工具：arke_status、arke_state、arke_search、arke_open、arke_commands、arke_run、arke_provision。
-- **DSH 内文件浏览（只读）**：面板内列目录、导航、文本预览（host fs 走鉴权 loopback API）；Arke 搜索命中可直接在面板内浏览；"在 Arke 中打开"仅为可选跳转（重操作才用原生窗口）。
+- **DSH 内文件浏览（只读）**：面板内列目录、导航、富预览（host fs 走鉴权 loopback API）；Arke 搜索命中可直接在面板内浏览；"在 Arke 中打开"仅为可选跳转（重操作才用原生窗口）。
+- **富预览**：Markdown 渲染（marked + DOMPurify 消毒）、HTML 于禁脚本 sandbox iframe 渲染、图片/音频/视频内嵌、CSV 转表格、JSON 美化、代码带行号+换行开关+复制；渲染/源码切换、Esc 关闭。
 - Arke x64 随插件内置（AGPL 再分发，附 LICENSE + NOTICE，构建与落盘双重校验和门禁），首次激活**零下载**落盘；ARM64 自动下载官方版本（单文件 SHA-256 校验）。其集成接口仅本机、无需开关、按设计不提供改文件操作。
 
 ## DSH 版本兼容

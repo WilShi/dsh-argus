@@ -249,6 +249,10 @@ async function main(): Promise<void> {
   assert.ok(Array.isArray(fsList.value.entries) && fsList.value.entries.length > 0, 'fs list real directory')
   assert.ok(fsList.value.entries.some((e: any) => e.is_dir), 'fs list has dirs')
   console.log('fs list entries:', fsList.value.entries.length)
+  const fsRaw = await callApi('GET', '/api/fs/raw?path=' + encodeURIComponent('C:\\Windows\\win.ini'))
+  assert.ok(typeof fsRaw.value.base64 === 'string' && fsRaw.value.base64.length > 0, 'fs raw base64 payload')
+  assert.equal(fsRaw.value.mime, 'application/octet-stream')
+  console.log('fs raw bytes:', fsRaw.value.size)
 
   console.log('step 6: cleanup')
   await new Promise<void>(resolve => {
