@@ -5,8 +5,8 @@ Prepared submission payloads and their status. See the root README for what the 
 | Channel | Payload | Status |
 |---|---|---|
 | GitHub topic dsh-plugin (auto-indexes) | repo topics | topic set (verified). chainCAI/dsh-plugins-store: sync active (generatedAt 2026-12-14T05:59Z) but our latest push landed after that window; inclusion expected next sync (16:00Z daily), re-check next round. whoishuhu/dsh-plugin-index: **inactive since 2026-11-06** — do not expect inclusion |
-| imsai-sh/awesome-deepseek-harness-plugins (1024Store, auto-merge fast path) | catalog entry wilshi--dsh-syspulse.json | PR #1217 submitted |
-| awesome-dsh-plugin/awesome-dsh-plugin (human review) | awesome-dsh-plugin.yml | **PR #22864 submitted 2026-12-14** (single file data/plugins/WilShi__dsh-syspulse.yml); CI check + Submission gate both SUCCESS; awaiting maintainer merge |
+| imsai-sh/awesome-deepseek-harness-plugins (1024Store, auto-merge fast path) | catalog entry wilshi--dsh-syspulse.json | PR #1217 repointed 2026-12-15 to wilshi--dsh-syspulse.json; awaiting maintainer workflow approval |
+| awesome-dsh-plugin/awesome-dsh-plugin (human review) | awesome-dsh-plugin.yml | **PR #22864** repointed 2026-12-15 to data/plugins/WilShi__dsh-syspulse.yml (native pivot); gates re-running; awaiting maintainer merge |
 | dshplugin/dsh-plugin-hub (dsh-plugin.org, issue form + human review) | dsh-plugin-hub-issue.md | **accepted** — issue #1099 closed COMPLETED by maintainer (2026-12-13): listing requirements met, auto-indexed next scan on dsh-plugin.org; in-app Hub needs npm package (published) |
 | bruc3van/awesome-dsh-plugin-pro (self-showcase) | — | not eligible yet: CI requires star > 10 |
 | npm registry | **dsh-syspulse@0.9.0 awaiting maintainer web-auth approval** (login link forwarded 2026-12-15); legacy dsh-argus@0.4.0 to be deprecated pointing to dsh-syspulse | index source: git @ HEAD until npm publish, then switch to npm |
