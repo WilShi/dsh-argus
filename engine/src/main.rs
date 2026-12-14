@@ -40,11 +40,12 @@ fn refresh_all(s: &mut Shared) {
     s.sys.refresh_memory();
     let slow = s.ring.len() % 10 == 0;
     let kind = ProcessRefreshKind::nothing().with_cpu().with_memory().with_disk_usage();
+    let _ = slow;
     let kind = if slow { kind.with_exe(UpdateKind::Always).with_cmd(UpdateKind::Always) } else { kind };
     s.sys.refresh_processes_specifics(ProcessesToUpdate::All, true, kind);
     s.disks.refresh(true);
     s.networks.refresh(true);
-    s.components.refresh(true);
+    if slow { s.components.refresh(true); }
     let disk_r: f64 = s.disks.iter().map(|d| d.usage().read_bytes as f64).sum();
     let disk_w: f64 = s.disks.iter().map(|d| d.usage().written_bytes as f64).sum();
     let net_rx: f64 = s.networks.iter().map(|(_, n)| n.received() as f64).sum();
@@ -343,7 +344,7 @@ fn do_op(s: &mut Shared, p: &Value) -> Result<Value, Value> {
 
 fn main() {
     let shared = Arc::new(Mutex::new(Shared {
-        sys: System::new_all(),
+        sys: System::new(),
         disks: Disks::new_with_refreshed_list(),
         networks: Networks::new_with_refreshed_list(),
         components: Components::new_with_refreshed_list(),
