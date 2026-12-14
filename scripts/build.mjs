@@ -4,7 +4,7 @@
  * - vendor-bin/pulse-engine-<os>-<arch>/: stripped Rust engine for this OS
  * Engine binaries for other OSes are staged by CI (cargo per-runner). */
 import { build } from 'esbuild'
-import { readFile, writeFile, mkdir, copyFile } from 'node:fs/promises'
+import { readFile, writeFile, mkdir, copyFile, rename } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -30,7 +30,10 @@ const built = join(root, 'engine', 'target', 'release', exe)
 if (existsSync(built)) {
   const destDir = join(root, 'vendor-bin', `pulse-engine-${os}-${arch}`)
   await mkdir(destDir, { recursive: true })
-  await copyFile(built, join(destDir, exe))
+  // Atomic replace: overwriting a running executable's inode makes macOS
+  // SIGKILL it (code-signature cache); rename gives a fresh inode.
+  await copyFile(built, join(destDir, exe + '.tmp'))
+  await rename(join(destDir, exe + '.tmp'), join(destDir, exe))
   console.log('engine staged:', `pulse-engine-${os}-${arch}`)
 } else {
   console.log('engine binary not built yet (run pnpm build:engine); skipping stage')
