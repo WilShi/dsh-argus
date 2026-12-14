@@ -32,12 +32,18 @@ jobs:
           Start-Process -NoNewWindow -FilePath "npx.cmd" -ArgumentList "-y","@deepseek-ai/dsh@0.2.2-rc.5","--profile","web","--port","63990","--no-open" -RedirectStandardOutput "dsh-gui.log" -RedirectStandardError "dsh-gui-err.log"
           Start-Sleep -Seconds 35
           Get-Content dsh-gui.log | Select-String "token=" | Select-Object -First 1
-      - name: Install playwright chromium
+      - name: Install playwright chromium (isolated dir)
         run: |
-          npm i --no-save playwright
+          New-Item -ItemType Directory -Force -Path gui-tools | Out-Null
+          Set-Location gui-tools
+          npm init -y
+          npm i playwright
           npx playwright install chromium
+          Set-Location ..
       - name: Take real-engine screenshots
-        run: node scripts/gui-shots.mjs
+        run: |
+          $env:GUI_TOOLS = Join-Path $PWD "gui-tools"
+          node scripts/gui-shots.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: real-gui-shots

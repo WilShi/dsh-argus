@@ -1,8 +1,12 @@
 /** Real-engine GUI screenshots on Windows CI (no mock): boots against the
  * locally installed plugin, captures Argus overview/processes and Arke
  * explorer with a real folder + preview. Outputs shots/*.png. */
-import { chromium } from 'playwright'
 import { readFileSync, mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+const toolsDir = process.env.GUI_TOOLS
+if (!toolsDir) throw new Error('GUI_TOOLS env required')
+const { chromium } = await import(pathToFileURL(join(toolsDir, 'node_modules', 'playwright', 'index.mjs')).href)
 
 const log = readFileSync('dsh-gui.log', 'utf8')
 const m = log.match(/token=([A-Za-z0-9_-]+)/)
