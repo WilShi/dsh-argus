@@ -275,7 +275,20 @@ fn do_op(s: &mut Shared, p: &Value) -> Result<Value, Value> {
     }
     let pr = s.sys.process(syspid).ok_or_else(|| err("not-found", format!("no process {pid}")))?;
     if op == "kill" {
-        return if pr.kill() { Ok(json!({"ok": true})) } else { Err(err("kill-failed", "process not killed".into())) };
+        #[cfg(windows)]
+        {
+            use windows::Win32::Foundation::CloseHandle;
+            use windows::Win32::System::Threading::{OpenProcess, TerminateProcess, PROCESS_TERMINATE, PROCESS_QUERY_LIMITED_INFORMATION};
+            let h = unsafe { OpenProcess(PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION, false, pid as u32) }
+                .map_err(|e| err("open-failed", e.to_string()))?;
+            let r = unsafe { TerminateProcess(h, 1) };
+            unsafe { let _ = CloseHandle(h); }
+            return r.map(|_| json!({"ok": true})).map_err(|e| err("kill-failed", e.to_string()));
+        }
+        #[cfg(unix)]
+        {
+            return if pr.kill() { Ok(json!({"ok": true})) } else { Err(err("kill-failed", "process not killed".into())) };
+        }
     }
     if !["priority", "eco", "suspend", "resume"].contains(&op) {
         return Err(err("bad-op", format!("unknown op {op}")));
