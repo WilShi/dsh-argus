@@ -5,6 +5,8 @@ jobs:
   shots:
     runs-on: windows-latest
     timeout-minutes: 25
+    env:
+      DSH_HOME: ${{ github.workspace }}/dsh-home
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -23,7 +25,7 @@ jobs:
           Start-Sleep -Seconds 3
       - name: Install plugin into scratch profile (pnpm + bundles, same as dsh plugin add)
         run: |
-          $prof = Join-Path $env:USERPROFILE ".dsh\profiles\web"
+          $prof = Join-Path $env:DSH_HOME "profiles\web"
           pnpm --dir $prof add ${{ github.workspace }}
           node -e "const f=process.argv[1];const j=require(f);if(!j.dsh.profile.bundles.includes('dsh-argus'))j.dsh.profile.bundles.push('dsh-argus');require('fs').writeFileSync(f,JSON.stringify(j,null,2))" "$prof\package.json"
           Get-Content "$prof\package.json"
