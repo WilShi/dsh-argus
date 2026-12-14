@@ -31,7 +31,6 @@ test('real engine: hello/overview/processes/history over stdio', async () => {
   assert.ok(procs.processes.length > 0 && procs.processes.length <= 5)
   const hist = await b.call('history', { keys: ['cpu', 'memory'], minutes: 1, points: 4 })
   assert.equal(hist.series.cpu.mean.length, 4)
-  b.stop()
 })
 
 test('real engine: kill a sacrificial process', async () => {
