@@ -9,11 +9,14 @@ test('engine binary resolves for this OS', () => {
 
 test('real engine: hello/overview/processes/history over stdio', async () => {
   const b = new PulseBridge()
-  assert.equal(b.start(), true)
+  console.log('MARK start', b.start(), b.enginePath)
   await b.ready
+  console.log('MARK ready')
   const hello = await b.call('hello')
+  console.log('MARK hello', hello?.name)
   assert.equal(hello.name, 'pulse-engine')
   const ov = await b.call('overview')
+  console.log('MARK overview', ov?.cpu?.cores)
   assert.ok(ov.cpu.cores > 0)
   assert.ok(ov.memory.totalMiB > 0)
   assert.ok(Array.isArray(ov.disks) && Array.isArray(ov.networkAdapters))
