@@ -1,11 +1,14 @@
 /** Loopback JSON API for the Pulse panel (prefix /pulse-plugin). */
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { PulseBridge } from './pulse-bridge.ts'
+import { fsList, fsPreview, fsRaw } from './fs-read.ts'
+import { zipList, zipEntry } from './zip-read.ts'
 
 export interface ApiDeps {
   bridge: PulseBridge
   getStatus: () => Promise<any>
   ops: { propose: (body: any) => Promise<any>; confirm: (nonce: string) => Promise<any> }
+  fs: { propose: (body: any) => Promise<any>; confirm: (nonce: string) => Promise<any> }
 }
 
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1'])
@@ -57,6 +60,18 @@ export function createApiHandler(deps: ApiDeps) {
           case '/api/events': return sendJson(res, 200, await deps.bridge.call('events', { hours: clampInt(q.get('hours'), 24, 1, 24) }))
           case '/api/services': return sendJson(res, 200, await deps.bridge.call('services'))
           case '/api/startup': return sendJson(res, 200, await deps.bridge.call('startup'))
+          case '/api/fs/home': {
+            const os = await import('node:os')
+            const path = await import('node:path')
+            const h = os.homedir()
+            return sendJson(res, 200, { home: h, root: process.platform === 'win32' ? h.slice(0, 3) : '/', desktop: path.join(h, 'Desktop'), documents: path.join(h, 'Documents'), downloads: path.join(h, 'Downloads') })
+          }
+          case '/api/fs/list': return sendJson(res, 200, await deps.bridge.call('fs_list', { path: q.get('path') ?? '' }))
+          case '/api/fs/search': return sendJson(res, 200, await deps.bridge.call('fs_search', { query: q.get('query') ?? '', root: q.get('root') ?? undefined, limit: clampInt(q.get('limit'), 100, 1, 500) }))
+          case '/api/fs/preview': return sendJson(res, 200, await fsPreview(q.get('path') ?? ''))
+          case '/api/fs/raw': return sendJson(res, 200, await fsRaw(q.get('path') ?? ''))
+          case '/api/fs/zip': return sendJson(res, 200, zipList(q.get('path') ?? ''))
+          case '/api/fs/zipentry': return sendJson(res, 200, zipEntry(q.get('path') ?? '', q.get('entry') ?? ''))
           default: return sendJson(res, 404, { error: { code: 'not-found', message: 'unknown route ' + route } })
         }
       }
@@ -65,6 +80,8 @@ export function createApiHandler(deps: ApiDeps) {
         switch (route) {
           case '/api/operations/propose': return sendJson(res, 200, await deps.ops.propose(body))
           case '/api/operations/confirm': return sendJson(res, 200, await deps.ops.confirm(String(body.nonce ?? '')))
+          case '/api/fs/propose': return sendJson(res, 200, await deps.fs.propose(body))
+          case '/api/fs/confirm': return sendJson(res, 200, await deps.fs.confirm(String(body.nonce ?? '')))
           default: return sendJson(res, 404, { error: { code: 'not-found', message: 'unknown route ' + route } })
         }
       }

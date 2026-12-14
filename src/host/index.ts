@@ -7,6 +7,7 @@ import { NonceStore, validatePid, validatePriority, type OpKind, type PriorityCl
 import { createApiHandler } from './api.ts'
 import { registerPulseTools } from './tools.ts'
 import { createOpsService } from './ops-service.ts'
+import { createFsService } from './fs-service.ts'
 
 export const name = 'dsh-syspulse'
 export const inject = ['tools', 'webServer']
@@ -27,15 +28,16 @@ export function apply(ctx: Context, config: PulseConfig = {}) {
   })
 
   const ops = createOpsService({ bridge, nonces })
+  const fs = createFsService({ bridge, nonces })
 
-  registerPulseTools(ctx, { bridge, ops, getStatus })
+  registerPulseTools(ctx, { bridge, ops, fs, getStatus })
 
   let routeDispose: (() => void) | null = null
   const syncRoutes = (inner: any): void => {
     const ws = inner?.webServer
     if (!ws) return
     if (routeDispose) { routeDispose(); routeDispose = null }
-    const handler = createApiHandler({ bridge, ops, getStatus })
+    const handler = createApiHandler({ bridge, ops, fs, getStatus })
     const reg = ws.register({ kind: 'prefix', path: '/pulse-plugin', handler, auth: 'required' })
     routeDispose = () => { reg?.dispose?.() }
   }

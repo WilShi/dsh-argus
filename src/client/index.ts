@@ -4,6 +4,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { defineStore } from '@deepseek-ai/dsh-client-store'
 import { ArgusPanel, ArgusTabTitle, ArgusIcon, ArgusGlobalPage } from './ArgusPanel.tsx'
+import { FilesPanel, FilesIcon } from './FilesPanel.tsx'
 import { zh, en } from './locales.ts'
 import panelCss from './panel.css'
 
@@ -58,7 +59,31 @@ export function apply(ctx: Context): void {
     store: defineStore({ init: () => ({}), actions: {} }),
     inject: () => ({ t }),
   }, ArgusGlobalPage)), 'dsh-syspulse.mainpanel')
+  const FILES_ID = ID + '-files'
+  ctx.effect(() => tabs.register({
+    id: FILES_ID, kind: 'pulse-files', multiple: false, priority: 'builtin',
+    title: () => t('fsTitle'),
+    guide: [{ id: 'open-files', order: 41, title: () => t('fsTitle'), description: () => t('fsGuideDesc'), icon: FilesIcon }],
+  }), 'dsh-syspulse.files.type')
+  ctx.effect(() => slots.inject('sidebar.right.pane.tab', () => slots.register(
+    { name: 'sidebar.right.pane.tab', key: FILES_ID, locale: NS, inject: injectProps }, FilesPanel,
+  )), 'dsh-syspulse.files.body')
+  ctx.effect(() => slots.inject('sidebar.panellist', () => slots.register({
+    name: 'sidebar.panellist', id: FILES_ID as never, order: 21, label: () => t('fsTitle'), locale: NS,
+  }, FilesIcon)), 'dsh-syspulse.files.navrow')
+  ctx.effect(() => slots.inject('main', () => slots.register({
+    name: 'main', key: FILES_ID as never, locale: NS,
+    store: defineStore({ init: () => ({}), actions: {} }),
+    inject: () => ({ t }),
+  }, FilesPanel)), 'dsh-syspulse.files.mainpanel')
   if (shortcuts) {
+    ctx.effect(() => shortcuts.register({
+      id: 'pulse.files', label: () => t('fsTitle'),
+      aliases: ['files', 'explorer', '文件', '资源管理器'],
+      defaults: {},
+      regions: ['page'], modals: [],
+      resolve: () => ({ status: 'handled', run: () => { layout?.selectPanel(FILES_ID) } }),
+    }), 'dsh-syspulse.files.shortcut')
     ctx.effect(() => shortcuts.register({
       id: 'pulse.open', label: () => t('openArgus'),
       aliases: ['pulse', 'system monitor', 'task manager', '系统监控', '任务管理器'],

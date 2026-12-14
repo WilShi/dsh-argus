@@ -6,6 +6,7 @@ export interface PulseToolDeps {
   bridge: PulseBridge
   getStatus: () => Promise<any>
   ops: { propose: (body: any) => Promise<any>; confirm: (nonce: string) => Promise<any> }
+  fs: { propose: (body: any) => Promise<any>; confirm: (nonce: string) => Promise<any> }
 }
 
 export function registerPulseTools(ctx: Context, deps: PulseToolDeps): void {
@@ -28,4 +29,10 @@ export function registerPulseTools(ctx: Context, deps: PulseToolDeps): void {
     const proposed = await deps.ops.propose(a)
     return await deps.ops.confirm(proposed.nonce)
   }, 90_000)
+  reg('pulse_files_list', 'List a directory (dirs first, name/size/mtime/ext). Read-only.', { type: 'object', properties: { path: { type: 'string' } }, required: ['path'], additionalProperties: false }, async (a: any) => deps.bridge.call('fs_list', { path: a.path }))
+  reg('pulse_files_search', 'Search file/folder names under a root (default: home). Read-only.', { type: 'object', properties: { query: { type: 'string' }, root: { type: 'string' }, limit: { type: 'integer', minimum: 1, maximum: 500 } }, required: ['query'], additionalProperties: false }, async (a: any) => deps.bridge.call('fs_search', { query: a.query, root: a.root, limit: a.limit ?? 100 }))
+  reg('pulse_files_operate', 'Gated file operation: mkdir | rename | copy | move | trash | delete. Two-step propose->confirm with user approval. delete is permanent; prefer trash.', { type: 'object', properties: { op: { type: 'string', enum: ['mkdir', 'rename', 'copy', 'move', 'trash', 'delete'] }, path: { type: 'string' }, from: { type: 'string' }, to: { type: 'string' }, paths: { type: 'array', items: { type: 'string' } } }, required: ['op'], additionalProperties: false }, async (a: any) => {
+    const proposed = await deps.fs.propose(a)
+    return await deps.fs.confirm(proposed.nonce)
+  }, 120_000)
 }

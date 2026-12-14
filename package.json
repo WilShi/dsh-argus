@@ -38,6 +38,7 @@
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "4.1.0",
+    "@types/adm-zip": "^0.6.0",
     "@types/node": "^22.10.0",
     "@types/react": "^19.0.0",
     "esbuild": "^0.25.0",
@@ -69,7 +70,9 @@
   },
   "homepage": "https://github.com/WilShi/dsh-argus#readme",
   "dependencies": {
+    "adm-zip": "^0.6.1",
     "dompurify": "^3.5.1",
-    "marked": "^18.4.1"
+    "marked": "^18.4.1",
+    "pdfjs-dist": "^6.5.438"
   }
 }

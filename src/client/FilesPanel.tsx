@@ -1,0 +1,387 @@
+/** Pulse Files — v4 explorer: places sidebar, list/columns/gallery views,
+ * rich preview (md/html/image/av/csv/json/code/zip/pdf), gated mutations,
+ * keyboard-first, draggable split. Real engine on every OS. */
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { marked } from 'marked'
+import DOMPurify from 'dompurify'
+import { get, post, errorMessage } from './api.ts'
+import { detectKind, parseCsv, prettyJson } from './preview.ts'
+
+type T = (key: string) => string
+type Entry = { name: string; path: string; isDir: boolean; size: number; mtimeSecs: number; ext: string }
+
+const fmtSize = (n: number): string => n > 1073741824 ? (n / 1073741824).toFixed(1) + ' GiB' : n > 1048576 ? (n / 1048576).toFixed(1) + ' MiB' : n > 1024 ? (n / 1024).toFixed(0) + ' KiB' : n + ' B'
+const relTime = (secs: number): string => {
+  if (!secs) return '—'
+  const d = Date.now() / 1000 - secs
+  if (d < 60) return '刚刚'
+  if (d < 3600) return Math.floor(d / 60) + ' 分钟前'
+  if (d < 86400) return Math.floor(d / 3600) + ' 小时前'
+  if (d < 86400 * 30) return Math.floor(d / 86400) + ' 天前'
+  return new Date(secs * 1000).toLocaleDateString()
+}
+const joinPath = (base: string, name: string): string => base.endsWith('/') || base.endsWith('\\') ? base + name : base + (base.includes('\\') ? '\\' : '/') + name
+const parentOf = (p: string): string => {
+  const norm = p.replace(/[\\/]+$/, '')
+  const i = Math.max(norm.lastIndexOf('/'), norm.lastIndexOf('\\'))
+  if (i <= 0) return norm.includes('\\') ? norm.slice(0, 3) : '/'
+  return norm.slice(0, i)
+}
+
+function loadLS(k: string, d: any): any { try { const v = localStorage.getItem('pulse.' + k); return v ? JSON.parse(v) : d } catch { return d } }
+function saveLS(k: string, v: any): void { try { localStorage.setItem('pulse.' + k, JSON.stringify(v)) } catch { /* private mode */ } }
+
+export function FilesIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path d="M2 4.2c0-.7.5-1.2 1.2-1.2h3l1.3 1.5h5.3c.7 0 1.2.5 1.2 1.2v6.1c0 .7-.5 1.2-1.2 1.2H3.2c-.7 0-1.2-.5-1.2-1.2V4.2Z" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
+export function FilesPanel({ t }: { t: T }) {
+  const [places, setPlaces] = useState<any>(null)
+  const [cwd, setCwd] = useState<string>(loadLS('cwd', '/'))
+  const [entries, setEntries] = useState<Entry[]>([])
+  const [hits, setHits] = useState<Entry[] | null>(null)
+  const [query, setQuery] = useState('')
+  const [view, setView] = useState<'list' | 'columns' | 'gallery'>(loadLS('view', 'list'))
+  const [cols, setCols] = useState<{ path: string; entries: Entry[]; sel: string | null }[]>([])
+  const [sel, setSel] = useState<Set<string>>(new Set())
+  const [cursor, setCursor] = useState(0)
+  const [preview, setPreview] = useState<any>(null)
+  const [previewName, setPreviewName] = useState('')
+  const [rendered, setRendered] = useState(true)
+  const [err, setErr] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+  const [confirm, setConfirm] = useState<{ nonce: string; summary: string } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [addr, setAddr] = useState(cwd)
+  const [favorites, setFavorites] = useState<string[]>(loadLS('fav', []))
+  const [recent, setRecent] = useState<string[]>(loadLS('recent', []))
+  const [split, setSplit] = useState<number>(loadLS('split', 420))
+  const [renaming, setRenaming] = useState<string | null>(null)
+  const [renameVal, setRenameVal] = useState('')
+  const [newFolder, setNewFolder] = useState(false)
+  const [newName, setNewName] = useState('')
+  const [moveTarget, setMoveTarget] = useState<'copy' | 'move' | null>(null)
+  const [moveVal, setMoveVal] = useState('')
+  const searchRef = useRef<HTMLInputElement>(null)
+  const addrRef = useRef<HTMLInputElement>(null)
+  const dragRef = useRef<{ x: number; w: number } | null>(null)
+
+  const load = useCallback(async (path: string) => {
+    try {
+      const v = await get('/fs/list', { path })
+      setEntries(v?.entries ?? [])
+      setCwd(path); setAddr(path); setHits(null); setSel(new Set()); setCursor(0)
+      setRecent(r => { const n = [path, ...r.filter(x => x !== path)].slice(0, 8); saveLS('recent', n); return n })
+      saveLS('cwd', path)
+      setErr(null)
+    } catch (e) { setErr(errorMessage(e)) }
+  }, [])
+  useEffect(() => {
+    void get('/fs/home').then(p => {
+      setPlaces(p)
+      const saved = loadLS('cwd', null)
+      void load(saved ?? p.home)
+    }).catch(() => void load(cwd))
+  }, [])
+  useEffect(() => {
+    if (view !== 'columns') return
+    void get('/fs/list', { path: cwd }).then(v => setCols([{ path: cwd, entries: v?.entries ?? [], sel: null }])).catch(() => setCols([]))
+  }, [view, cwd])
+
+  const openEntry = useCallback(async (e: Entry) => {
+    if (e.isDir) { void load(e.path); return }
+    setPreviewName(e.name)
+    const kind = detectKind(e.name)
+    if (kind === 'zip') {
+      try { setPreview({ kind: 'zip', entries: (await get('/fs/zip', { path: e.path })).entries, zipPath: e.path }) } catch (er) { setErr(errorMessage(er)) }
+      return
+    }
+    if (kind === 'pdf') {
+      try {
+        const raw = await get('/fs/raw', { path: e.path })
+        const pdfjs: any = await import('pdfjs-dist/legacy/build/pdf.mjs')
+        const workerText: any = await import('pdfjs-dist/legacy/build/pdf.worker.min.mjs')
+        pdfjs.GlobalWorkerOptions.workerSrc = URL.createObjectURL(new Blob([workerText.default ?? workerText], { type: 'text/javascript' }))
+        const bytes = Uint8Array.from(atob(raw.base64), c => c.charCodeAt(0))
+        const doc = await pdfjs.getDocument({ data: bytes, isEvalSupported: false }).promise
+        const page = await doc.getPage(1)
+        const viewport = page.getViewport({ scale: 1.4 })
+        const canvas = document.createElement('canvas')
+        canvas.width = viewport.width; canvas.height = viewport.height
+        await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise
+        setPreview({ kind: 'pdf', url: canvas.toDataURL('image/png'), pages: doc.numPages })
+      } catch (er) { setErr(errorMessage(er)) }
+      return
+    }
+    if (['image', 'audio', 'video'].includes(kind)) {
+      try { const raw = await get('/fs/raw', { path: e.path }); setPreview({ kind, url: 'data:' + raw.mime + ';base64,' + raw.base64, size: raw.size }) } catch (er) { setErr(errorMessage(er)) }
+      return
+    }
+    try {
+      const pv = await get('/fs/preview', { path: e.path })
+      if (pv.tooLarge || pv.kind === 'binary') { setPreview({ kind: 'binary', size: pv.size, mime: pv.mime }); return }
+      setPreview({ kind, text: pv.text, size: pv.size })
+    } catch (er) { setErr(errorMessage(er)) }
+  }, [load])
+
+  const doSearch = useCallback(async () => {
+    if (query.trim().length < 2) { setHits(null); return }
+    try { const v = await get('/fs/search', { query: query.trim(), root: cwd, limit: 200 }); setHits(v?.hits ?? []); setErr(null) } catch (e) { setErr(errorMessage(e)) }
+  }, [query, cwd])
+
+  const proposeFs = async (body: any) => {
+    setBusy(true); setErr(null)
+    try { const p = await post('/fs/propose', body); setConfirm({ nonce: p.nonce, summary: p.summary }) }
+    catch (e) { setErr(errorMessage(e)) }
+    finally { setBusy(false) }
+  }
+  const doConfirm = async () => {
+    if (!confirm) return
+    setBusy(true)
+    try { await post('/fs/confirm', { nonce: confirm.nonce }); setNotice(t('fsDone')); setConfirm(null); setSel(new Set()); setMoveTarget(null); setNewFolder(false); setRenaming(null); await load(cwd) }
+    catch (e) { setErr(errorMessage(e)); setConfirm(null) }
+    finally { setBusy(false) }
+  }
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const inInput = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement
+      if (e.key === '/' && !inInput) { e.preventDefault(); searchRef.current?.focus(); return }
+      if (e.key === 'Escape') { setPreview(null); setConfirm(null); setHits(null); return }
+      if (inInput) return
+      const list = hits ?? entries
+      if (e.key === 'ArrowDown') { e.preventDefault(); setCursor(c => Math.min(list.length - 1, c + 1)) }
+      if (e.key === 'ArrowUp') { e.preventDefault(); setCursor(c => Math.max(0, c - 1)) }
+      if (e.key === 'Enter' && list[cursor]) { void openEntry(list[cursor]) }
+      if (e.key === 'Backspace') { e.preventDefault(); void load(parentOf(cwd)) }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [entries, hits, cursor, cwd, openEntry, load])
+  useEffect(() => { if (!notice) return; const id = setTimeout(() => setNotice(null), 3000); return () => clearTimeout(id) }, [notice])
+
+  const onSplitDown = (e: React.MouseEvent) => {
+    dragRef.current = { x: e.clientX, w: split }
+    const move = (ev: MouseEvent) => { if (dragRef.current) setSplit(Math.max(280, Math.min(720, dragRef.current.w + (dragRef.current.x - ev.clientX)))) }
+    const up = () => { dragRef.current = null; saveLS('split', split); window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up) }
+    window.addEventListener('mousemove', move); window.addEventListener('mouseup', up)
+  }
+
+  const list = hits ?? entries
+  const selEntries = entries.filter(e => sel.has(e.path))
+  const selSize = selEntries.reduce((a, e) => a + (e.isDir ? 0 : e.size), 0)
+  const crumbs = cwd.split(/[\\/]/).filter(Boolean)
+
+  const previewBody = () => {
+    if (!preview) return null
+    if (preview.kind === 'markdown') {
+      if (!rendered) return <pre className="p-pre">{preview.text}</pre>
+      const html = DOMPurify.sanitize(marked.parse(preview.text ?? '') as string)
+        .replace(/src="(?!https?:|data:|\/)([^"]+)"/g, (_m, rel: string) => 'src="/pulse-plugin/api/fs/raw?path=' + encodeURIComponent(joinPath(cwd, rel)) + '"')
+      return <div className="p-md" dangerouslySetInnerHTML={{ __html: html }} />
+    }
+    if (preview.kind === 'html') return rendered
+      ? <iframe className="p-iframe" sandbox="" srcDoc={preview.text} title="preview" />
+      : <pre className="p-pre">{preview.text}</pre>
+    if (preview.kind === 'image') return <img className="p-img" src={preview.url} alt={previewName} />
+    if (preview.kind === 'audio') return <audio controls src={preview.url} style={{ width: '100%' }} />
+    if (preview.kind === 'video') return <video controls src={preview.url} style={{ width: '100%', maxHeight: '70%' }} />
+    if (preview.kind === 'pdf') return <div style={{ overflow: 'auto' }}><img className="p-img" src={preview.url} alt={previewName} /><div className="p-note">{preview.pages} pages · page 1</div></div>
+    if (preview.kind === 'zip') return (
+      <table className="p-table"><thead><tr><th>{t('fsName')}</th><th className="n">{t('size')}</th></tr></thead>
+        <tbody>{preview.entries.map((z: any) => (
+          <tr key={z.name} onClick={async () => {
+            if (z.isDir) return
+            try {
+              const ze = await get('/fs/zipentry', { path: preview.zipPath, entry: z.name })
+              const k = detectKind(z.name)
+              setPreviewName(z.name)
+              if (ze.kind === 'binary') setPreview({ kind: ['image', 'audio', 'video'].includes(k) ? k : 'binary', url: 'data:application/octet-stream;base64,' + ze.base64, size: ze.size, zipPath: preview.zipPath, entries: preview.entries })
+              else setPreview({ kind: k, text: ze.text, size: ze.size, zipPath: preview.zipPath, entries: preview.entries })
+            } catch (er) { setErr(errorMessage(er)) }
+          }}><td className="nm">{z.name}</td><td className="n">{z.isDir ? '—' : fmtSize(z.size)}</td></tr>
+        ))}</tbody></table>
+    )
+    if (preview.kind === 'csv') {
+      const rows = parseCsv(preview.text ?? '')
+      return <table className="p-table"><thead><tr>{(rows[0] ?? []).map((h: string, i: number) => <th key={i}>{h}</th>)}</tr></thead><tbody>{rows.slice(1, 200).map((r: string[], i: number) => <tr key={i}>{r.map((c: string, j: number) => <td key={j}>{c}</td>)}</tr>)}</tbody></table>
+    }
+    if (preview.kind === 'json') return <pre className="p-pre">{prettyJson(preview.text ?? '') ?? preview.text}</pre>
+    if (preview.kind === 'binary') return <div className="p-note">{t('fsBinary')} · {fmtSize(preview.size ?? 0)}</div>
+    const lines = (preview.text ?? '').split('\n')
+    return <pre className="p-pre p-code">{lines.map((l: string, i: number) => <span key={i} className="p-line"><span className="p-ln">{i + 1}</span>{l}</span>)}</pre>
+  }
+
+  return (
+    <div className="p-panel">
+      <div className="p-head">
+        <h1><FilesIcon /> {t('fsTitle')}</h1>
+        <span className="sp" />
+        <button className="p-btn" onClick={() => setNewFolder(true)}>{t('fsNewFolder')}</button>
+        <button className="p-btn" onClick={() => void load(cwd)}>{t('refresh')}</button>
+      </div>
+      <div className="p-cmdbar">
+        <button className="p-btn mini" onClick={() => void load(parentOf(cwd))}>↑</button>
+        <input ref={addrRef} className="p-addr" value={addr} onChange={e => setAddr(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void load(addr) }} />
+        <button className="p-btn mini" onClick={() => void load(addr)}>{t('fsGo')}</button>
+        <span className="p-search" style={{ flex: '0 0 180px' }}>⌕<input ref={searchRef} placeholder={t('fsSearchPlaceholder')} value={query} onChange={e => setQuery(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void doSearch() }} /></span>
+        <span className="sp" />
+        <span className="p-seg">
+          <button className={view === 'list' ? 'on' : ''} onClick={() => { setView('list'); saveLS('view', 'list') }}>{t('fsViewList')}</button>
+          <button className={view === 'columns' ? 'on' : ''} onClick={() => { setView('columns'); saveLS('view', 'columns') }}>{t('fsViewColumns')}</button>
+          <button className={view === 'gallery' ? 'on' : ''} onClick={() => { setView('gallery'); saveLS('view', 'gallery') }}>{t('fsViewGallery')}</button>
+        </span>
+      </div>
+      {err ? <div className="p-error">{err}</div> : null}
+      {notice ? <div className="p-success">{notice}</div> : null}
+      <div className="p-crumbs">
+        {crumbs.map((c, i) => (
+          <span key={i}>
+            <button className="p-crumb" onClick={() => void load('/' + crumbs.slice(0, i + 1).join('/'))}>{c}</button>
+            {i < crumbs.length - 1 ? <span className="p-crumbsep">/</span> : null}
+          </span>
+        ))}
+        {hits ? <span className="p-note" style={{ marginLeft: 10 }}>{t('fsBrowseHit').replace('{n}', String(hits.length))} <button className="p-btn mini" onClick={() => { setHits(null); setQuery('') }}>{t('fsClear')}</button></span> : null}
+      </div>
+      {newFolder ? (
+        <div className="p-batch"><input className="p-addr" style={{ flex: 1 }} autoFocus placeholder={t('fsNewFolder')} value={newName} onChange={e => setNewName(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && newName) void proposeFs({ op: 'mkdir', path: joinPath(cwd, newName) }) }} />
+          <button className="p-btn mini primary" disabled={!newName || busy} onClick={() => void proposeFs({ op: 'mkdir', path: joinPath(cwd, newName) })}>{t('confirm')}</button>
+          <button className="p-btn mini" onClick={() => setNewFolder(false)}>{t('cancel')}</button></div>
+      ) : null}
+      {sel.size > 0 ? (
+        <div className="p-batch">
+          <span>{t('selectedN').replace('{n}', String(sel.size))} · {fmtSize(selSize)}</span>
+          <button className="p-btn mini" disabled={busy} onClick={() => { setMoveTarget('copy'); setMoveVal(cwd) }}>{t('fsCopyTo')}</button>
+          <button className="p-btn mini" disabled={busy} onClick={() => { setMoveTarget('move'); setMoveVal(cwd) }}>{t('fsMoveTo')}</button>
+          <button className="p-btn mini danger" disabled={busy} onClick={() => void proposeFs({ op: 'trash', paths: [...sel] })}>{t('fsTrash')}</button>
+          <button className="p-btn mini" onClick={() => setSel(new Set())}>{t('cancel')}</button>
+        </div>
+      ) : null}
+      {moveTarget ? (
+        <div className="p-batch"><span>{moveTarget === 'copy' ? t('fsCopyTo') : t('fsMoveTo')}</span>
+          <input className="p-addr" style={{ flex: 1 }} autoFocus value={moveVal} onChange={e => setMoveVal(e.target.value)} />
+          <button className="p-btn mini primary" disabled={busy || !moveVal} onClick={() => { const first = selEntries[0]; if (first) void proposeFs({ op: moveTarget, from: first.path, to: joinPath(moveVal, first.name) }) }}>{t('confirm')}</button>
+          <button className="p-btn mini" onClick={() => setMoveTarget(null)}>{t('cancel')}</button></div>
+      ) : null}
+      <div className="p-explorer">
+        <div className="p-places">
+          <div className="p-lab">{t('fsPlaces')}</div>
+          {places ? (
+            <button className={'p-place' + (cwd === places.root ? ' on' : '')} onClick={() => void load(places.root)}>{t('fsRoot')}</button>
+          ) : null}
+          {places ? ['desktop', 'documents', 'downloads'].map(k => (
+            <button key={k} className={'p-place' + (cwd === places[k] ? ' on' : '')} onClick={() => void load(places[k])}>{k[0].toUpperCase() + k.slice(1)}</button>
+          )) : null}
+          <div className="p-lab" style={{ marginTop: 10 }}>{t('fsFavorites')}</div>
+          {favorites.map(f => <button key={f} className={'p-place' + (cwd === f ? ' on' : '')} onClick={() => void load(f)}>{f.split(/[\\/]/).pop()}</button>)}
+          <button className="p-place" onClick={() => { const n = [...favorites, cwd]; setFavorites(n); saveLS('fav', n) }}>+ {t('fsAddFav')}</button>
+          <div className="p-lab" style={{ marginTop: 10 }}>{t('fsRecent')}</div>
+          {recent.map(r => <button key={r} className={'p-place' + (cwd === r ? ' on' : '')} onClick={() => void load(r)}>{r.split(/[\\/]/).pop() || r}</button>)}
+        </div>
+        <div className="p-main">
+          {view === 'columns' ? (
+            <div className="p-cols">
+              {cols.map((col, ci) => (
+                <div className="p-col" key={col.path}>
+                  {col.entries.map(e => (
+                    <button key={e.path} className={'p-colitem' + (col.sel === e.path ? ' on' : '')} onClick={() => {
+                      setCols(c => [...c.slice(0, ci), { ...col, sel: e.path }])
+                      if (e.isDir) void get('/fs/list', { path: e.path }).then(v => setCols(c => [...c.slice(0, ci + 1), { path: e.path, entries: v?.entries ?? [], sel: null }]))
+                      else void openEntry(e)
+                    }}>{e.isDir ? '▸ ' : ''}{e.name}</button>
+                  ))}
+                </div>
+              ))}
+            </div>
+          ) : view === 'gallery' ? (
+            <div className="p-gallery">
+              {list.filter(e => !e.isDir && ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp'].includes(e.ext)).map(e => (
+                <GalleryTile key={e.path} entry={e} onOpen={() => void openEntry(e)} />
+              ))}
+              {list.filter(e => !e.isDir && ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp'].includes(e.ext)).length === 0 ? <div className="p-note">{t('fsEmpty')}</div> : null}
+            </div>
+          ) : (
+            <table className="p-table p-filetable">
+              <thead><tr><th style={{ width: 28 }}><input type="checkbox" className="p-check" checked={sel.size > 0 && sel.size === entries.length} onChange={e => setSel(e.target.checked ? new Set(entries.map(x => x.path)) : new Set())} /></th><th>{t('fsName')}</th><th className="n">{t('size')}</th><th className="n">{t('fsModified')}</th><th className="n">{t('actions')}</th></tr></thead>
+              <tbody>
+                {list.map((e, i) => (
+                  <tr key={e.path} className={(sel.has(e.path) ? 'sel ' : '') + (i === cursor ? 'cur' : '')} onDoubleClick={() => void openEntry(e)} onClick={() => setCursor(i)}>
+                    <td><input type="checkbox" className="p-check" checked={sel.has(e.path)} onChange={ev => { const n = new Set(sel); if (ev.target.checked) n.add(e.path); else n.delete(e.path); setSel(n) }} /></td>
+                    <td className="nm">
+                      {renaming === e.path ? (
+                        <input className="p-addr" autoFocus value={renameVal} onChange={ev => setRenameVal(ev.target.value)} onKeyDown={ev => { if (ev.key === 'Enter') void proposeFs({ op: 'rename', from: e.path, to: joinPath(cwd, renameVal) }); if (ev.key === 'Escape') setRenaming(null) }} />
+                      ) : (<span>{e.isDir ? '📁 ' : ''}{e.name}</span>)}
+                    </td>
+                    <td className="n">{e.isDir ? '—' : fmtSize(e.size)}</td>
+                    <td className="n p-mono" style={{ fontSize: 10.5 }}>{relTime(e.mtimeSecs)}</td>
+                    <td className="n p-rowacts">
+                      {!e.isDir ? <button className="p-btn mini" onClick={() => void openEntry(e)}>{t('fsPreview')}</button> : null}
+                      <button className="p-btn mini" onClick={() => { setRenaming(e.path); setRenameVal(e.name) }}>{t('fsRename')}</button>
+                      <button className="p-btn mini" onClick={() => { void navigator.clipboard?.writeText(e.path); setNotice(t('pvCopied')) }}>{t('pvCopy')}</button>
+                      <button className="p-btn mini danger" onClick={() => void proposeFs({ op: 'trash', paths: [e.path] })}>{t('fsTrash')}</button>
+                    </td>
+                  </tr>
+                ))}
+                {list.length === 0 ? <tr><td colSpan={5} className="p-note" style={{ padding: 14 }}>{t('fsEmpty')}</td></tr> : null}
+              </tbody>
+            </table>
+          )}
+        </div>
+        {preview ? (
+          <>
+            <div className="p-split" onMouseDown={onSplitDown} />
+            <div className="p-preview" style={{ width: split }}>
+              <div className="p-preview-toolbar">
+                <span className="p-lab">{previewName}</span>
+                <span className="sp" style={{ flex: 1 }} />
+                {['markdown', 'html'].includes(preview.kind) ? (
+                  <span className="p-seg"><button className={rendered ? 'on' : ''} onClick={() => setRendered(true)}>{t('pvRendered')}</button><button className={rendered ? '' : 'on'} onClick={() => setRendered(false)}>{t('pvSource')}</button></span>
+                ) : null}
+                <button className="p-btn mini" onClick={() => setPreview(null)}>{t('fsClosePreview')}</button>
+              </div>
+              <div className="p-preview-body">{previewBody()}</div>
+            </div>
+          </>
+        ) : null}
+      </div>
+      <div className="p-status">
+        <span className="led">●</span>
+        <span>{list.length} {t('fsItems')}</span>
+        {sel.size > 0 ? <span>{t('selectedN').replace('{n}', String(sel.size))} · {fmtSize(selSize)}</span> : null}
+        <span className="p-mono">{cwd}</span>
+      </div>
+      {confirm ? (
+        <div className="p-modal-mask" onClick={() => setConfirm(null)}>
+          <div className="p-modal" onClick={e => e.stopPropagation()}>
+            <h3>{t('confirmTitle')}</h3>
+            <div className="summary">{confirm.summary}</div>
+            <div className="p-note">{t('confirmHint')}</div>
+            <div className="row">
+              <button className="p-btn" onClick={() => setConfirm(null)}>{t('cancel')}</button>
+              <button className="p-btn primary" disabled={busy} onClick={() => void doConfirm()}>{t('confirm')}</button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+function GalleryTile({ entry, onOpen }: { entry: Entry; onOpen: () => void }) {
+  const [url, setUrl] = useState<string | null>(null)
+  useEffect(() => {
+    let live = true
+    void get('/fs/raw', { path: entry.path }).then(r => { if (live) setUrl('data:' + r.mime + ';base64,' + r.base64) }).catch(() => undefined)
+    return () => { live = false }
+  }, [entry.path])
+  return (
+    <button className="p-gtile" onClick={onOpen}>
+      {url ? <img src={url} alt={entry.name} loading="lazy" /> : <span className="p-note">…</span>}
+      <span className="p-gname">{entry.name}</span>
+    </button>
+  )
+}

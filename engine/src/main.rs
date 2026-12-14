@@ -2,6 +2,7 @@
 //! Line-delimited JSON-RPC over stdio: {"id":n,"method":"...","params":{...}}
 //! -> {"id":n,"result":...} | {"id":n,"error":{"code","message"}}.
 //! Clean-room implementation over public OS APIs (sysinfo + per-OS crates).
+mod fs;
 use serde_json::{json, Value};
 use std::collections::VecDeque;
 use std::io::{BufRead, Write};
@@ -393,6 +394,9 @@ fn main() {
                 "services" => Ok(services()),
                 "startup" => Ok(startup()),
                 "op" => do_op(&mut g, &params),
+                "fs_list" => fs::list(&params),
+                "fs_search" => fs::search(&params),
+                "fs_op" => fs::op(&params),
                 _ => Err(err("unknown-method", format!("no method {method}"))),
             }
         };

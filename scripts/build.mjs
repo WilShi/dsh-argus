@@ -17,7 +17,7 @@ await build({
   entryPoints: [join(root, 'src/host/index.ts')],
   outfile: join(root, 'lib/index.js'),
   bundle: true, platform: 'node', format: 'esm', target: 'node22',
-  external: ['@deepseek-ai/*'],
+  external: ['@deepseek-ai/*', 'adm-zip'],
   define: { __PLUGIN_VERSION__: JSON.stringify(pkg.version) },
   logLevel: 'info',
 })
@@ -39,7 +39,18 @@ if (existsSync(built)) {
   console.log('engine binary not built yet (run pnpm build:engine); skipping stage')
 }
 
+const pdfWorkerText = {
+  name: 'pdf-worker-text',
+  setup(b) {
+    b.onLoad({ filter: /pdf\.worker\.min\.mjs$/ }, async (args) => ({
+      contents: 'export default ' + JSON.stringify(await readFile(args.path, 'utf8')),
+      loader: 'js',
+    }))
+  },
+}
+
 const result = await build({
+  plugins: [pdfWorkerText],
   entryPoints: [join(root, 'src/client/index.ts')],
   bundle: true, platform: 'browser', format: 'cjs', target: 'es2022',
   jsx: 'automatic',
