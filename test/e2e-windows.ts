@@ -121,6 +121,16 @@ async function main(): Promise<void> {
     console.log('real history series ok:', key, 'buckets', ser.at.length)
   }
 
+  // Test-only: Arke treats a missing settings file as first run and holds
+  // opens on the welcome page until Get started; seed an empty settings file
+  // so the integration open->state path is exercised (real users keep onboarding).
+  const arkeCfgDir = join(process.env.APPDATA ?? '', 'Arke')
+  const arkeCfg = join(arkeCfgDir, 'settings.json')
+  if (!existsSync(arkeCfg)) {
+    mkdirSync(arkeCfgDir, { recursive: true })
+    writeFileSync(arkeCfg, '{}')
+    console.log('seeded empty Arke settings (test-only, skips welcome hold)')
+  }
   console.log('step 5: full cordis plugin against the real engine')
   const ctx = new Context()
   ctx.plugin(ToolsStub)
@@ -212,16 +222,6 @@ async function main(): Promise<void> {
   const cmds = await arkeCall(arkeExe, { cmd: 'commands' })
   assert.ok(Array.isArray(cmds.commands) && cmds.commands.length > 0, 'arke commands list')
   assert.ok(!cmds.commands.some((c: any) => ['delete', 'paste', 'new_folder', 'undo'].includes(c.id)), 'file-changing commands excluded')
-  // Test-only: Arke treats a missing settings file as first run and holds
-  // opens on the welcome page until Get started; seed an empty settings file
-  // so the integration open->state path is exercised (real users keep onboarding).
-  const arkeCfgDir = join(process.env.APPDATA ?? '', 'Arke')
-  const arkeCfg = join(arkeCfgDir, 'settings.json')
-  if (!existsSync(arkeCfg)) {
-    mkdirSync(arkeCfgDir, { recursive: true })
-    writeFileSync(arkeCfg, '{}')
-    console.log('seeded empty Arke settings (test-only, skips welcome hold)')
-  }
   const launched = await callApi('POST', '/api/arke/launch', {})
   assert.equal(launched.value.ok, true, 'arke background launch accepted')
   await sleep(4000)
