@@ -1,0 +1,34 @@
+name: GUI screenshots (real engine)
+on:
+  workflow_dispatch:
+jobs:
+  shots:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: Install plugin into scratch profile
+        run: npx -y @deepseek-ai/dsh@0.2.2-rc.5 plugin --profile web add ${{ github.workspace }}
+      - name: Boot DSH web
+        run: |
+          Start-Process -NoNewWindow -FilePath "npx" -ArgumentList "-y","@deepseek-ai/dsh@0.2.2-rc.5","--profile","web","--port","63990","--no-open" -RedirectStandardOutput "dsh-gui.log" -RedirectStandardError "dsh-gui-err.log"
+          Start-Sleep -Seconds 30
+          Get-Content dsh-gui.log | Select-String "token=" | Select-Object -First 1
+      - name: Install playwright chromium
+        run: |
+          npm i --no-save playwright
+          npx playwright install chromium
+      - name: Take real-engine screenshots
+        run: node scripts/gui-shots.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: real-gui-shots
+          path: shots/

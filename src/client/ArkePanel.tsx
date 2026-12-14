@@ -66,7 +66,13 @@ export function ArkePanel({ t }: { t: T }) {
     if (!p.trim()) return
     setBrowsing(true); setError(null); setPreview(null); setHits(null)
     try { const r = await get('/fs/list', { path: p }); setBrowse(r); setBrowsePath(r.path) }
-    catch (e) { setError(errorMessage(e)) }
+    catch (e) {
+      const msg = errorMessage(e)
+      setBrowse(null)
+      if (/not-found/.test(msg)) setError(t('fsNotFound'))
+      else if (/access-denied/.test(msg)) setError(t('fsAccessDenied'))
+      else setError(msg)
+    }
     finally { setBrowsing(false) }
   }
   const openPreview = async (p: string) => {
@@ -187,7 +193,8 @@ export function ArkePanel({ t }: { t: T }) {
                     </tr>
                   )
                 })}
-                {rows.length === 0 ? <tr><td colSpan={4} className="argus-note">{hits !== null ? t('arkeNoHits') : t('fsEmpty')}</td></tr> : null}
+                {rows.length === 0 && (browse || hits !== null) ? <tr><td colSpan={4} className="argus-note">{hits !== null ? t('arkeNoHits') : t('fsEmpty')}</td></tr> : null}
+                {!browse && hits === null ? <tr><td colSpan={4} className="argus-note">{t('fsStartHint')}</td></tr> : null}
               </tbody>
             </table>
           </div>

@@ -20,7 +20,7 @@ function processLabel(info: any, pid: number): string {
 }
 
 export function createOpsService(deps: OpsDeps) {
-  const propose = async (body: any): Promise<{ nonce: string; summary: string; expiresAt: number }> => {
+  const propose = async (body: any): Promise<{ nonce: string; summary: string; expiresAt: number; detail: { op: OpKind; pid?: number; priority?: PriorityClass; path?: string; label?: string } }> => {
     const op: OpKind = body?.op
     if (!['kill', 'priority', 'reveal', 'open-window'].includes(op)) {
       throw new OpError('bad-op', 'op must be kill, priority, reveal, or open-window')
@@ -29,13 +29,14 @@ export function createOpsService(deps: OpsDeps) {
     let pid: number | undefined
     let priority: PriorityClass | undefined
     let path: string | undefined
+    let label: string | undefined
     let summary: string
     if (op === 'kill' || op === 'priority') {
       pid = validatePid(body.pid)
       if (op === 'priority') priority = validatePriority(body.priority)
       let info: any = null
       try { info = await deps.bridge.callTool('get_process', { pid }) } catch { /* engine offline: pid-only summary */ }
-      const label = processLabel(info, pid)
+      label = processLabel(info, pid)
       summary = op === 'kill'
         ? 'End process ' + label + ' (PID ' + pid + ')'
         : 'Set priority of ' + label + ' (PID ' + pid + ') to ' + priority
@@ -54,7 +55,7 @@ export function createOpsService(deps: OpsDeps) {
     } else {
       summary = 'Open the Argus window'
     }
-    return deps.nonces.propose({ op, pid, priority, path, summary })
+    return { ...deps.nonces.propose({ op, pid, priority, path, summary }), detail: { op, pid, priority, path, label } }
   }
 
   const confirm = async (nonce: string): Promise<{ ok: boolean; output: string; simulated?: boolean }> => {

@@ -351,7 +351,7 @@ export function ArgusPanel({ t }: PanelProps) {
   const [tab, setTab] = useState<'overview' | 'processes' | 'history' | 'services'>('overview')
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-  const [confirm, setConfirm] = useState<{ nonce: string; summary: string } | null>(null)
+  const [confirm, setConfirm] = useState<{ nonce: string; summary: string; detail?: { op: string; pid?: number; priority?: string; path?: string; label?: string } } | null>(null)
   const [busy, setBusy] = useState(false)
   const [installPhase, setInstallPhase] = useState<string | null>(null)
   const [showConfig, setShowConfig] = useState(false)
@@ -502,7 +502,15 @@ export function ArgusPanel({ t }: PanelProps) {
         <div className="argus-modal-mask" onClick={() => setConfirm(null)}>
           <div className="argus-modal" onClick={e => e.stopPropagation()}>
             <h3>{t('confirmTitle')}</h3>
-            <div className="summary">{confirm.summary}</div>
+            <div className="summary">{(() => {
+              const d = confirm.detail
+              if (!d) return confirm.summary
+              const fill = (s: string) => s.replace('{label}', d.label ?? '').replace('{pid}', String(d.pid ?? '')).replace('{priority}', d.priority ?? '').replace('{path}', d.path ?? '')
+              if (d.op === 'kill') return fill(t('opKillSummary'))
+              if (d.op === 'priority') return fill(t('opPrioritySummary'))
+              if (d.op === 'reveal') return fill(t('opRevealSummary'))
+              return t('opOpenSummary')
+            })()}</div>
             <div className="argus-note">{t('confirmHint')}</div>
             <div className="row">
               <button className="argus-btn" onClick={() => setConfirm(null)}>{t('cancel')}</button>

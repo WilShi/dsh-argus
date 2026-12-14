@@ -90,6 +90,15 @@ test('bundled engine resolves from the checkout', () => {
   assert.ok(bundledEnginePath(), 'vendor/argus/argus-x64.exe present')
 })
 
+
+test('zh/en locale dictionaries have identical key sets', async () => {
+  const mod: any = await import('../src/client/locales.ts')
+  const zh = Object.keys(mod.zh ?? mod.default?.zh ?? {}).sort()
+  const en = Object.keys(mod.en ?? mod.default?.en ?? {}).sort()
+  assert.ok(zh.length > 50, 'zh dictionary loaded')
+  assert.deepEqual(zh, en, 'locale key parity')
+})
+
 test('bundled Arke resolves and matches its official checksum', async () => {
   const { bundledArkePath, ArkeProvisioner } = await import('../src/host/arke.ts')
   const p = bundledArkePath()
