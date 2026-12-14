@@ -4,3 +4,6 @@ lib/
 .DS_Store
 test/.tmp/
 *.tgz
+engine/target/
+node_modules/
+lib/
