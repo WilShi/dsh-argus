@@ -1,12 +1,17 @@
-name: Windows real-engine E2E
+name: Real-engine E2E (mac + win)
 on:
   workflow_dispatch:
 jobs:
   e2e:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
       - uses: pnpm/action-setup@v4
         with:
           version: 11
@@ -14,22 +19,7 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
+      - run: cargo build --release --manifest-path engine/Cargo.toml
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
-      - name: Real-engine E2E
-        run: node --import tsx test/e2e-windows.ts
-      - name: Collect Argus diagnostics on failure
-        if: failure()
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force -Path e2e-logs | Out-Null
-          $logDir = Join-Path $env:LOCALAPPDATA 'dev.argus.taskmanagerlogs'
-          if (Test-Path $logDir) { Copy-Item "$logDir*" e2e-logs -Recurse -Force }
-          $cfg = Join-Path $env:APPDATA 'dev.argus.taskmanagersettings.json'
-          if (Test-Path $cfg) { Copy-Item $cfg e2e-logs }
-          Get-ChildItem e2e-logs
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: argus-e2e-diagnostics
-          path: e2e-logs
+      - run: pnpm test

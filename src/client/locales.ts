@@ -1,6 +1,6 @@
 /** Panel copy: zh + en. Keys are stable; the host guidance keys map 1:1. */
 export const zh: Record<string, string> = {
-  title: 'Argus',
+  title: 'Pulse 监控',
   guideDesc: 'Windows 系统监控：实时读数、30 天历史回溯、进程与服务管理（数据来自本机 Argus）',
   refresh: '刷新',
   loading: '加载中…',
@@ -111,7 +111,7 @@ export const zh: Record<string, string> = {
   autoProvision: '插件内置官方 Argus 引擎（x64），首次激活自动落盘并托盘启动；ARM64 自动下载官方版本并校验 SHA256。无需手动下载本体。',
   installNow: '立即部署引擎',
   engineBundled: '引擎随插件内置',
-  openArgus: '打开 Argus',
+  openArgus: '打开 Pulse',
   arkeTitle: 'Arke',
   arkeGuideDesc: 'Windows 文件管理器：全盘索引搜索、当前窗口状态、在 Arke 中打开目录（接口只读，不改文件）',
   arkeInstalled: 'Arke 已就位',
@@ -170,7 +170,7 @@ export const zh: Record<string, string> = {
 }
 
 export const en: Record<string, string> = {
-  title: 'Argus',
+  title: 'Pulse 监控',
   guideDesc: 'Windows system monitor: live readings, 30-day history playback, process and service management (data from local Argus)',
   refresh: 'Refresh',
   loading: 'Loading…',
@@ -281,7 +281,7 @@ export const en: Record<string, string> = {
   autoProvision: 'The plugin ships the official Argus engine (x64): first activation places it and launches to tray automatically. On ARM64 it downloads the official release with SHA256 verification. No separate download needed.',
   installNow: 'Provision engine now',
   engineBundled: 'engine bundled with plugin',
-  openArgus: 'Open Argus',
+  openArgus: 'Open Pulse',
   arkeTitle: 'Arke',
   arkeGuideDesc: 'Windows file explorer: whole-computer index search, current window state, open folders in Arke (read-only interface by design)',
   arkeInstalled: 'Arke ready',

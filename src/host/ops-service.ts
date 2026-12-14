@@ -1,71 +1,30 @@
-/** Shared propose/confirm service behind both the panel API and the agent tool. */
-import { OpError } from './types.ts'
-import type { PanelBridge } from './bridge.ts'
-import {
-  buildOperationCommand, executeOperation, validatePid, validatePriority, validateRevealPath,
-  type NonceStore, type OpKind, type PriorityClass,
-} from './operations.ts'
+/** Allowlisted operations over the pulse engine, behind propose->confirm nonces. */
+import type { PulseBridge } from './pulse-bridge.ts'
+import { validatePid, validatePriority, type OpKind, type PriorityClass } from './operations.ts'
 
-export interface OpsDeps {
-  platform: string
-  mock: boolean
-  bridge: PanelBridge
-  nonces: NonceStore
-  argusPath: () => string | null
-}
-
-function processLabel(info: any, pid: number): string {
-  const name = info?.name ?? info?.process?.name ?? info?.processName ?? info?.image ?? info?.path
-  return typeof name === 'string' && name.length > 0 ? name : 'PID ' + pid
-}
+export interface OpsDeps { bridge: PulseBridge; nonces: { propose: (p: any) => any; confirm: (n: string) => any } }
 
 export function createOpsService(deps: OpsDeps) {
-  const propose = async (body: any): Promise<{ nonce: string; summary: string; expiresAt: number; detail: { op: OpKind; pid?: number; priority?: PriorityClass; path?: string; label?: string } }> => {
+  const propose = async (body: any) => {
     const op: OpKind = body?.op
-    if (!['kill', 'priority', 'reveal', 'open-window'].includes(op)) {
-      throw new OpError('bad-op', 'op must be kill, priority, reveal, or open-window')
-    }
-    if (!(deps.mock || deps.platform === 'win32')) throw new OpError('unsupported-platform', 'operations require Windows')
-    let pid: number | undefined
+    if (!['kill', 'priority', 'eco', 'suspend', 'resume'].includes(op)) throw Object.assign(new Error('op must be kill, priority, eco, suspend, resume'), { code: 'bad-op' })
+    const pid = validatePid(body.pid)
     let priority: PriorityClass | undefined
-    let path: string | undefined
-    let label: string | undefined
-    let summary: string
-    if (op === 'kill' || op === 'priority') {
-      pid = validatePid(body.pid)
-      if (op === 'priority') priority = validatePriority(body.priority)
-      let info: any = null
-      try { info = await deps.bridge.callTool('get_process', { pid }) } catch { /* engine offline: pid-only summary */ }
-      label = processLabel(info, pid)
-      summary = op === 'kill'
-        ? 'End process ' + label + ' (PID ' + pid + ')'
-        : 'Set priority of ' + label + ' (PID ' + pid + ') to ' + priority
-    } else if (op === 'reveal') {
-      if (body.pid !== undefined && body.pid !== null) {
-        pid = validatePid(body.pid)
-        let info: any = null
-        try { info = await deps.bridge.callTool('get_process', { pid }) } catch { /* fall through */ }
-        const p = typeof info?.path === 'string' ? info.path : undefined
-        if (!p) throw new OpError('no-path', 'process path unavailable; pass path explicitly')
-        path = validateRevealPath(p)
-      } else {
-        path = validateRevealPath(body.path)
-      }
-      summary = 'Show in Explorer: ' + path
-    } else {
-      summary = 'Open the Argus window'
-    }
-    return { ...deps.nonces.propose({ op, pid, priority, path, summary }), detail: { op, pid, priority, path, label } }
+    if (op === 'priority') priority = validatePriority(body.priority)
+    let label = 'pid ' + pid
+    try { const d = await deps.bridge.call('process', { pid }); label = d?.name ?? label } catch { /* engine offline */ }
+    const summary = op === 'kill' ? 'End process ' + label + ' (PID ' + pid + ')'
+      : op === 'priority' ? 'Set priority of ' + label + ' (PID ' + pid + ') to ' + priority
+      : op === 'eco' ? 'Efficiency mode ' + (body.on === false ? 'off' : 'on') + ' for ' + label + ' (PID ' + pid + ')'
+      : (op === 'suspend' ? 'Suspend ' : 'Resume ') + label + ' (PID ' + pid + ')'
+    return { ...deps.nonces.propose({ op, pid, priority, summary }), detail: { op, pid, priority, label, on: body.on !== false } }
   }
-
-  const confirm = async (nonce: string): Promise<{ ok: boolean; output: string; simulated?: boolean }> => {
+  const confirm = async (nonce: string) => {
     const entry = deps.nonces.confirm(nonce)
-    const built = buildOperationCommand(entry.op, {
-      pid: entry.pid, priority: entry.priority, path: entry.path,
-      argusPath: deps.argusPath() ?? undefined,
-    })
-    return await executeOperation({ platform: deps.platform, mock: deps.mock }, built, entry.op)
+    const params: Record<string, unknown> = { op: entry.op, pid: entry.pid }
+    if (entry.op === 'priority') params.priority = entry.priority
+    if (entry.op === 'eco') params.on = entry.detail?.on !== false
+    return await deps.bridge.call('op', params, 30_000)
   }
-
   return { propose, confirm }
 }

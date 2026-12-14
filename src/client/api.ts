@@ -3,7 +3,7 @@ export class ApiError extends Error {
   constructor(public code: string, message: string) { super(message); this.name = 'ApiError' }
 }
 
-const BASE = '/argus-plugin/api'
+const BASE = '/pulse-plugin/api'
 
 async function handle(res: Response): Promise<any> {
   let value: any = null

@@ -1,7 +1,7 @@
 {
-  "name": "dsh-argus",
-  "version": "0.6.0",
-  "description": "Argus + Arke Windows tools for DeepSeek Harness: in-DSH system monitor and file-explorer panels, agent diagnostics and whole-computer search over official local APIs, confirmation-gated operations.",
+  "name": "dsh-pulse",
+  "version": "0.7.0",
+  "description": "Pulse for DeepSeek Harness: fully self-implemented cross-platform (macOS/Windows/Linux) system monitor and file manager. Rust engine, zero third-party binaries.",
   "type": "module",
   "main": "lib/index.js",
   "exports": {
@@ -17,15 +17,13 @@
     "ROADMAP.md",
     "LICENSE",
     "market",
-    "vendor"
+    "vendor-bin",
+    "engine"
   ],
   "dsh": {
     "manifestVersion": 1,
     "bundle": {
-      "patch": "./cordis.patch.yml",
-      "platforms": [
-        "win32"
-      ]
+      "patch": "./cordis.patch.yml"
     },
     "client": {
       "platform": "web"
@@ -50,7 +48,8 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "test": "node --import tsx --test --test-timeout=60000 test/*.test.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "build:engine": "cargo build --release --manifest-path engine/Cargo.toml"
   },
   "keywords": [
     "dsh",

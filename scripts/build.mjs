@@ -1,12 +1,11 @@
-/** Builds the dual-face bundle:
+/** Builds the dual-face bundle + stages the per-OS engine binary:
  * - lib/index.js: Host face (ESM, node, @deepseek-ai/* external)
- * - lib/mock-argus-mcp.mjs: dev mock engine (copied)
- * - lib/client.js: Client face in the DSH module-loader contract:
- *   window.__ModuleLoader__.load({id, factory: require => {...}, meta})
- *   Platform modules (react, react/jsx-runtime) resolve through require. */
+ * - lib/client.js: Client face in the DSH module-loader contract
+ * - vendor-bin/pulse-engine-<os>-<arch>/: stripped Rust engine for this OS
+ * Engine binaries for other OSes are staged by CI (cargo per-runner). */
 import { build } from 'esbuild'
-import { createHash } from 'node:crypto'
 import { readFile, writeFile, mkdir, copyFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -23,26 +22,19 @@ await build({
   logLevel: 'info',
 })
 
-await copyFile(join(root, 'src/host/mock-argus-mcp.mjs'), join(root, 'lib/mock-argus-mcp.mjs'))
-
-// Vendored engine integrity: re-verify the official checksum on every build.
-const vendorDir = join(root, 'vendor/argus')
-const sumsText = await readFile(join(vendorDir, 'SHA256SUMS.txt'), 'utf8')
-const expectedSum = sumsText.split(/\r?\n/)
-  .map(l => /^\s*([0-9a-fA-F]{64})\s+\*?(.+?)\s*$/.exec(l))
-  .filter(Boolean)
-  .find(m => /_x64\.exe$/.test(m[2]))?.[1]
-const vendored = join(vendorDir, 'argus-x64.exe')
-const actualSum = createHash('sha256').update(await readFile(vendored)).digest('hex')
-if (!expectedSum || actualSum !== expectedSum) throw new Error('vendored engine checksum mismatch')
-console.log('vendored engine checksum OK')
-
-// Vendored Arke integrity (same policy).
-const arkeDir = join(root, 'vendor/arke')
-const arkeSums = (await readFile(join(arkeDir, 'SHA256SUMS.txt'), 'utf8')).trim().split(/\s+/)[0].toLowerCase()
-const arkeActual = createHash('sha256').update(await readFile(join(arkeDir, 'arke-x64.exe'))).digest('hex')
-if (arkeActual !== arkeSums) throw new Error('vendored Arke checksum mismatch')
-console.log('vendored Arke checksum OK')
+// Stage the engine binary built for this OS (cargo build --release first).
+const os = process.platform === 'win32' ? 'windows' : process.platform === 'darwin' ? 'macos' : 'linux'
+const arch = process.arch === 'arm64' ? 'arm64' : 'x64'
+const exe = os === 'windows' ? 'pulse-engine.exe' : 'pulse-engine'
+const built = join(root, 'engine', 'target', 'release', exe)
+if (existsSync(built)) {
+  const destDir = join(root, 'vendor-bin', `pulse-engine-${os}-${arch}`)
+  await mkdir(destDir, { recursive: true })
+  await copyFile(built, join(destDir, exe))
+  console.log('engine staged:', `pulse-engine-${os}-${arch}`)
+} else {
+  console.log('engine binary not built yet (run pnpm build:engine); skipping stage')
+}
 
 const result = await build({
   entryPoints: [join(root, 'src/client/index.ts')],

@@ -7,10 +7,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
       - uses: pnpm/action-setup@v4
         with:
           version: 11
@@ -18,6 +19,7 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
+      - run: cargo build --release --manifest-path engine/Cargo.toml
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - run: pnpm typecheck
