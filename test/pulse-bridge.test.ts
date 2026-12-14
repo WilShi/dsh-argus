@@ -18,20 +18,15 @@ test('engine binary resolves for this OS', () => {
 test('real engine: hello/overview/processes/history over stdio', async () => {
   const b = shared
   await readyWithTimeout(b)
-  console.log('MARK ready')
   const hello = await b.call('hello')
-  console.log('MARK hello', hello?.name)
   assert.equal(hello.name, 'pulse-engine')
   const ov = await b.call('overview')
-  console.log('MARK overview', ov?.cpu?.cores)
   assert.ok(ov.cpu.cores > 0)
   assert.ok(ov.memory.totalMiB > 0)
   assert.ok(Array.isArray(ov.disks) && Array.isArray(ov.networkAdapters))
   const procs = await b.call('processes', { limit: 5 })
-  console.log('MARK processes', procs?.processes?.length)
   assert.ok(procs.processes.length > 0 && procs.processes.length <= 5)
   const hist = await b.call('history', { keys: ['cpu', 'memory'], minutes: 1, points: 4 })
-  console.log('MARK history')
   assert.equal(hist.series.cpu.mean.length, 4)
 })
 
@@ -42,10 +37,8 @@ test('real engine: kill a sacrificial process', async () => {
   await readyWithTimeout(b)
   try {
     const r = await b.call('op', { op: 'kill', pid: victim.pid })
-    console.log('MARK kill', JSON.stringify(r))
     assert.equal(r.ok, true)
     await new Promise(res => victim.on('exit', res))
-    console.log('MARK victim-exit')
   } finally { try { victim.kill() } catch { /* gone */ } }
 })
 
