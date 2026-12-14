@@ -66,6 +66,8 @@ export function FilesPanel({ t }: { t: T }) {
   const [newName, setNewName] = useState('')
   const [moveTarget, setMoveTarget] = useState<'copy' | 'move' | null>(null)
   const [moveVal, setMoveVal] = useState('')
+  const [lightbox, setLightbox] = useState<string | null>(null)
+  const [recentQ, setRecentQ] = useState<string[]>(loadLS('rq', []))
   const searchRef = useRef<HTMLInputElement>(null)
   const addrRef = useRef<HTMLInputElement>(null)
   const dragRef = useRef<{ x: number; w: number } | null>(null)
@@ -130,7 +132,11 @@ export function FilesPanel({ t }: { t: T }) {
 
   const doSearch = useCallback(async () => {
     if (query.trim().length < 2) { setHits(null); return }
-    try { const v = await get('/fs/search', { query: query.trim(), root: cwd, limit: 200 }); setHits(v?.hits ?? []); setErr(null) } catch (e) { setErr(errorMessage(e)) }
+    try {
+      const v = await get('/fs/search', { query: query.trim(), root: cwd, limit: 200 })
+      setHits(v?.hits ?? []); setErr(null)
+      setRecentQ(r => { const n = [query.trim(), ...r.filter(x => x !== query.trim())].slice(0, 6); saveLS('rq', n); return n })
+    } catch (e) { setErr(errorMessage(e)) }
   }, [query, cwd])
 
   const proposeFs = async (body: any) => {
@@ -151,7 +157,7 @@ export function FilesPanel({ t }: { t: T }) {
     const onKey = (e: KeyboardEvent) => {
       const inInput = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement
       if (e.key === '/' && !inInput) { e.preventDefault(); searchRef.current?.focus(); return }
-      if (e.key === 'Escape') { setPreview(null); setConfirm(null); setHits(null); return }
+      if (e.key === 'Escape') { setLightbox(null); setPreview(null); setConfirm(null); setHits(null); return }
       if (inInput) return
       const list = hits ?? entries
       if (e.key === 'ArrowDown') { e.preventDefault(); setCursor(c => Math.min(list.length - 1, c + 1)) }
@@ -187,7 +193,7 @@ export function FilesPanel({ t }: { t: T }) {
     if (preview.kind === 'html') return rendered
       ? <iframe className="p-iframe" sandbox="" srcDoc={preview.text} title="preview" />
       : <pre className="p-pre">{preview.text}</pre>
-    if (preview.kind === 'image') return <img className="p-img" src={preview.url} alt={previewName} />
+    if (preview.kind === 'image') return <img className="p-img" src={preview.url} alt={previewName} style={{ cursor: 'zoom-in' }} onClick={() => setLightbox(preview.url)} />
     if (preview.kind === 'audio') return <audio controls src={preview.url} style={{ width: '100%' }} />
     if (preview.kind === 'video') return <video controls src={preview.url} style={{ width: '100%', maxHeight: '70%' }} />
     if (preview.kind === 'pdf') return <div style={{ overflow: 'auto' }}><img className="p-img" src={preview.url} alt={previewName} /><div className="p-note">{preview.pages} pages · page 1</div></div>
@@ -228,7 +234,7 @@ export function FilesPanel({ t }: { t: T }) {
         <button className="p-btn mini" onClick={() => void load(parentOf(cwd))}>↑</button>
         <input ref={addrRef} className="p-addr" value={addr} onChange={e => setAddr(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void load(addr) }} />
         <button className="p-btn mini" onClick={() => void load(addr)}>{t('fsGo')}</button>
-        <span className="p-search" style={{ flex: '0 0 180px' }}>⌕<input ref={searchRef} placeholder={t('fsSearchPlaceholder')} value={query} onChange={e => setQuery(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void doSearch() }} /></span>
+        <span className="p-search" style={{ flex: '0 0 180px' }}>⌕<input ref={searchRef} list="pulse-recent-q" placeholder={t('fsSearchPlaceholder')} value={query} onChange={e => setQuery(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void doSearch() }} /></span>
         <span className="sp" />
         <span className="p-seg">
           <button className={view === 'list' ? 'on' : ''} onClick={() => { setView('list'); saveLS('view', 'list') }}>{t('fsViewList')}</button>
@@ -354,6 +360,10 @@ export function FilesPanel({ t }: { t: T }) {
         {sel.size > 0 ? <span>{t('selectedN').replace('{n}', String(sel.size))} · {fmtSize(selSize)}</span> : null}
         <span className="p-mono">{cwd}</span>
       </div>
+      {lightbox ? (
+        <div className="p-lightbox" onClick={() => setLightbox(null)}><img src={lightbox} alt={previewName} /></div>
+      ) : null}
+      <datalist id="pulse-recent-q">{recentQ.map(q => <option key={q} value={q} />)}</datalist>
       {confirm ? (
         <div className="p-modal-mask" onClick={() => setConfirm(null)}>
           <div className="p-modal" onClick={e => e.stopPropagation()}>

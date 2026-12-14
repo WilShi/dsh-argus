@@ -55,7 +55,7 @@ const result = await build({
   bundle: true, platform: 'browser', format: 'cjs', target: 'es2022',
   jsx: 'automatic',
   external: ['react', 'react/jsx-runtime', '@deepseek-ai/dsh-client-store'],
-  loader: { '.css': 'text' },
+  loader: { '.css': 'text', '.woff2': 'dataurl' },
   define: { 'process.env.NODE_ENV': '"production"', __PLUGIN_VERSION__: JSON.stringify(pkg.version) },
   write: false, logLevel: 'info',
 })

@@ -190,7 +190,10 @@ export function ArgusPanel({ t }: { t: T }) {
         ))}
       </div>
       <div className="p-scroll">
-        {tab === 'overview' ? (
+        {tab === 'overview' && !ov ? (
+          <div className="p-bento">{[0, 1, 2, 3, 4, 5].map(i => <div key={i} className={'p-card p-skel' + (i === 0 ? ' c-cpu' : i === 5 ? ' c-proc' : '')} style={{ minHeight: i === 0 ? 220 : i === 5 ? 160 : 110 }} />)}</div>
+        ) : null}
+        {tab === 'overview' && ov ? (
           <div className="p-bento">
             <div className="p-card c-cpu">
               <div className="p-lab">CPU <span className="dot" /></div>

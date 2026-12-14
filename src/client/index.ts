@@ -7,6 +7,11 @@ import { ArgusPanel, ArgusTabTitle, ArgusIcon, ArgusGlobalPage } from './ArgusPa
 import { FilesPanel, FilesIcon } from './FilesPanel.tsx'
 import { zh, en } from './locales.ts'
 import panelCss from './panel.css'
+import spaceGrotesk from '../../assets/fonts/SpaceGrotesk.woff2'
+import jetbrainsMono from '../../assets/fonts/JetBrainsMono.woff2'
+
+const FONT_FACE = '@font-face{font-family:"Space Grotesk";font-style:normal;font-weight:300 700;font-display:swap;src:url(' + spaceGrotesk + ') format("woff2")}' +
+  '@font-face{font-family:"JetBrains Mono";font-style:normal;font-weight:100 800;font-display:swap;src:url(' + jetbrainsMono + ') format("woff2")}'
 
 export const name = 'dsh-syspulse-client'
 export const inject = ['slots', 'locale', 'sidebarRight', 'sidebarRightTabs', 'layout', 'shortcuts']
@@ -23,7 +28,7 @@ function installCss(): void {
   const tag = document.createElement('style')
   tag.dataset.plugin = ID
   tag.dataset.pluginCss = tagId
-  tag.textContent = panelCss
+  tag.textContent = FONT_FACE + panelCss
   document.head.appendChild(tag)
   cssInstalled = true
 }

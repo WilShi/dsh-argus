@@ -12,3 +12,7 @@ declare module 'pdfjs-dist/legacy/build/pdf.worker.min.mjs' {
   const text: string
   export default text
 }
+declare module '*.woff2' {
+  const url: string
+  export default url
+}
