@@ -22,4 +22,16 @@ jobs:
       - run: cargo build --release --manifest-path engine/Cargo.toml
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
+      - name: engine smoke (debug)
+        if: runner.os == 'Windows'
+        run: |
+          $exe = Resolve-Path "vendor-bin/pulse-engine-windows-x64/pulse-engine.exe"
+          '{"id":1,"method":"hello"}' | Set-Content -NoNewline -Encoding utf8 req.jsonl
+          $p = Start-Process -FilePath $exe -RedirectStandardInput req.jsonl -RedirectStandardOutput out.jsonl -RedirectStandardError err.txt -PassThru -NoNewWindow
+          Start-Sleep -Seconds 10
+          if (!$p.HasExited) { taskkill /F /T /PID $p.Id | Out-Null }
+          Write-Output "--- stdout ---"
+          Get-Content out.jsonl -ErrorAction SilentlyContinue | Select-Object -First 3
+          Write-Output "--- stderr ---"
+          Get-Content err.txt -ErrorAction SilentlyContinue | Select-Object -First 8
       - run: pnpm test
