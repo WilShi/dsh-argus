@@ -17,10 +17,14 @@ jobs:
           node-version: 22
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
+      - name: Prewarm npx cache for dsh CLI
+        run: npx -y @deepseek-ai/dsh@0.2.2-rc.5 --version
       - name: Create scratch profile (first boot, then tree-kill)
         run: |
           $p = Start-Process -NoNewWindow -PassThru -FilePath "npx.cmd" -ArgumentList "-y","@deepseek-ai/dsh@0.2.2-rc.5","--profile","web","--port","63991","--no-open" -RedirectStandardOutput "dsh-boot1.log" -RedirectStandardError "dsh-boot1-err.log"
-          Start-Sleep -Seconds 35
+          Start-Sleep -Seconds 60
+          Get-Content dsh-boot1.log -Tail 5
+          Get-Content dsh-boot1-err.log -Tail 5
           taskkill /F /T /PID $p.Id
           Start-Sleep -Seconds 3
       - name: Install plugin into scratch profile (pnpm + bundles, same as dsh plugin add)
