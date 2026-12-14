@@ -273,56 +273,71 @@ fn do_op(s: &mut Shared, p: &Value) -> Result<Value, Value> {
         s.sys.refresh_processes_specifics(ProcessesToUpdate::Some(&[syspid]), true, ProcessRefreshKind::nothing().with_cpu().with_memory());
     }
     let pr = s.sys.process(syspid).ok_or_else(|| err("not-found", format!("no process {pid}")))?;
-    match op {
-        "kill" => { if pr.kill() { Ok(json!({"ok": true})) } else { Err(err("kill-failed", "process not killed".into())) } }
-        "priority" => {
-            let cls = p.get("priority").and_then(|v| v.as_str()).unwrap_or("Normal");
-            if cls == "RealTime" { return Err(err("not-allowed", "RealTime priority is refused".into())); }
-            #[cfg(windows)]
-            {
-                use windows::Win32::System::Threading::{SetPriorityClass, PROCESS_PRIORITY_CLASS, IDLE_PRIORITY_CLASS, BELOW_NORMAL_PRIORITY_CLASS, NORMAL_PRIORITY_CLASS, ABOVE_NORMAL_PRIORITY_CLASS, HIGH_PRIORITY_CLASS};
-                let h = pr.handle();
-                let flag: PROCESS_PRIORITY_CLASS = match cls { "Idle" => IDLE_PRIORITY_CLASS, "BelowNormal" => BELOW_NORMAL_PRIORITY_CLASS, "AboveNormal" => ABOVE_NORMAL_PRIORITY_CLASS, "High" => HIGH_PRIORITY_CLASS, _ => NORMAL_PRIORITY_CLASS };
-                unsafe { SetPriorityClass(h, flag) }.map_err(|e| err("priority-failed", e.to_string()))?;
-            }
-            #[cfg(unix)]
-            {
-                let nice: i32 = match cls { "Idle" => 19, "BelowNormal" => 10, "AboveNormal" => -5, "High" => -10, _ => 0 };
-                let rc = unsafe { libc::setpriority(libc::PRIO_PROCESS, pid as u32, nice) };
-                if rc != 0 { return Err(err("priority-failed", "setpriority failed (permission?)".into())); }
-            }
-            Ok(json!({"ok": true}))
+    if op == "kill" {
+        return if pr.kill() { Ok(json!({"ok": true})) } else { Err(err("kill-failed", "process not killed".into())) };
+    }
+    if !["priority", "eco", "suspend", "resume"].contains(&op) {
+        return Err(err("bad-op", format!("unknown op {op}")));
+    }
+    #[cfg(windows)]
+    {
+        use windows::Win32::Foundation::{CloseHandle, HANDLE};
+        use windows::Win32::System::Threading::{
+            OpenProcess, SetPriorityClass, SetProcessInformation, ProcessPowerThrottling,
+            PROCESS_POWER_THROTTLING_STATE, PROCESS_POWER_THROTTLING_EXECUTION_SPEED,
+            PROCESS_SET_INFORMATION, PROCESS_SUSPEND_RESUME, PROCESS_QUERY_LIMITED_INFORMATION,
+            IDLE_PRIORITY_CLASS, BELOW_NORMAL_PRIORITY_CLASS, NORMAL_PRIORITY_CLASS,
+            ABOVE_NORMAL_PRIORITY_CLASS, HIGH_PRIORITY_CLASS,
+        };
+        #[link(name = "ntdll")]
+        extern "system" {
+            fn NtSuspendProcess(h: HANDLE) -> i32;
+            fn NtResumeProcess(h: HANDLE) -> i32;
         }
-        "suspend" | "resume" => {
-            #[cfg(windows)]
-            {
-                use windows::Win32::System::Threading::{NtSuspendProcess, NtResumeProcess};
-                let h = pr.handle();
-                let st = unsafe { if op == "suspend" { NtSuspendProcess(h) } else { NtResumeProcess(h) } };
-                if !st.is_ok() { return Err(err("suspend-failed", format!("NTSTATUS {st:?}"))); }
+        let h = unsafe { OpenProcess(PROCESS_SET_INFORMATION | PROCESS_SUSPEND_RESUME | PROCESS_QUERY_LIMITED_INFORMATION, false, pid as u32) }
+            .map_err(|e| err("open-failed", e.to_string()))?;
+        let result = match op {
+            "priority" => {
+                let cls = p.get("priority").and_then(|v| v.as_str()).unwrap_or("Normal");
+                if cls == "RealTime" { Err(err("not-allowed", "RealTime priority is refused".into())) }
+                else {
+                    let flag = match cls { "Idle" => IDLE_PRIORITY_CLASS, "BelowNormal" => BELOW_NORMAL_PRIORITY_CLASS, "AboveNormal" => ABOVE_NORMAL_PRIORITY_CLASS, "High" => HIGH_PRIORITY_CLASS, _ => NORMAL_PRIORITY_CLASS };
+                    unsafe { SetPriorityClass(h, flag) }.map(|_| json!({"ok": true})).map_err(|e| err("priority-failed", e.to_string()))
+                }
             }
-            #[cfg(unix)]
-            {
+            "eco" => {
+                let on = p.get("on").and_then(|v| v.as_bool()).unwrap_or(true);
+                let mut state = PROCESS_POWER_THROTTLING_STATE { ControlMask: PROCESS_POWER_THROTTLING_EXECUTION_SPEED, StateMask: if on { PROCESS_POWER_THROTTLING_EXECUTION_SPEED } else { 0 }, ..Default::default() };
+                unsafe { SetProcessInformation(h, ProcessPowerThrottling, &mut state as *mut _ as *mut _, std::mem::size_of::<PROCESS_POWER_THROTTLING_STATE>() as u32) }
+                    .map(|_| json!({"ok": true})).map_err(|e| err("eco-failed", e.to_string()))
+            }
+            "suspend" | "resume" => {
+                let st = unsafe { if op == "suspend" { NtSuspendProcess(h) } else { NtResumeProcess(h) } };
+                if st == 0 { Ok(json!({"ok": true})) } else { Err(err("suspend-failed", format!("NTSTATUS {st:#x}"))) }
+            }
+            _ => Err(err("bad-op", format!("unknown op {op}"))),
+        };
+        unsafe { let _ = CloseHandle(h); }
+        result
+    }
+    #[cfg(unix)]
+    {
+        match op {
+            "priority" => {
+                let cls = p.get("priority").and_then(|v| v.as_str()).unwrap_or("Normal");
+                if cls == "RealTime" { return Err(err("not-allowed", "RealTime priority is refused".into())); }
+                let nice: i32 = match cls { "Idle" => 19, "BelowNormal" => 10, "AboveNormal" => -5, "High" => -10, _ => 0 };
+                if unsafe { libc::setpriority(libc::PRIO_PROCESS, pid as u32, nice) } != 0 { return Err(err("priority-failed", "setpriority failed (permission?)".into())); }
+                Ok(json!({"ok": true}))
+            }
+            "suspend" | "resume" => {
                 let sig = if op == "suspend" { libc::SIGSTOP } else { libc::SIGCONT };
                 if unsafe { libc::kill(pid as i32, sig) } != 0 { return Err(err("suspend-failed", "signal failed".into())); }
+                Ok(json!({"ok": true}))
             }
-            Ok(json!({"ok": true}))
+            "eco" => Err(err("not-allowed", "eco mode is Windows-only".into())),
+            _ => Err(err("bad-op", format!("unknown op {op}"))),
         }
-        "eco" => {
-            #[cfg(windows)]
-            {
-                use windows::Win32::System::Threading::{SetProcessInformation, ProcessPowerThrottling, PROCESS_POWER_THROTTLING_STATE, PROCESS_POWER_THROTTLING_EXECUTION_SPEED};
-                let mut state = PROCESS_POWER_THROTTLING_STATE { ControlMask: PROCESS_POWER_THROTTLING_EXECUTION_SPEED.0, StateMask: PROCESS_POWER_THROTTLING_EXECUTION_SPEED.0, ..Default::default() };
-                let on = p.get("on").and_then(|v| v.as_bool()).unwrap_or(true);
-                if !on { state.StateMask = 0; }
-                unsafe { SetProcessInformation(pr.handle(), ProcessPowerThrottling, &mut state as *mut _ as *mut _, std::mem::size_of::<PROCESS_POWER_THROTTLING_STATE>() as u32) }
-                    .map_err(|e| err("eco-failed", e.to_string()))?;
-            }
-            #[cfg(not(windows))]
-            { return Err(err("not-allowed", "eco mode is Windows-only".into())); }
-            Ok(json!({"ok": true}))
-        }
-        _ => Err(err("bad-op", format!("unknown op {op}"))),
     }
 }
 
