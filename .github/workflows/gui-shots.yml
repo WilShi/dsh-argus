@@ -17,11 +17,11 @@ jobs:
           node-version: 22
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
-      - name: Prewarm npx cache for dsh CLI
-        run: npx -y @deepseek-ai/dsh@0.2.2-rc.5 --version
+      - name: Install dsh CLI globally (exits; avoids npx boot hang)
+        run: npm i -g @deepseek-ai/dsh@0.2.2-rc.5
       - name: Create scratch profile (first boot, then tree-kill)
         run: |
-          $p = Start-Process -NoNewWindow -PassThru -FilePath "npx.cmd" -ArgumentList "-y","@deepseek-ai/dsh@0.2.2-rc.5","--profile","web","--port","63991","--no-open" -RedirectStandardOutput "dsh-boot1.log" -RedirectStandardError "dsh-boot1-err.log"
+          $p = Start-Process -NoNewWindow -PassThru -FilePath "dsh.cmd" -ArgumentList "--profile","web","--port","63991","--no-open" -RedirectStandardOutput "dsh-boot1.log" -RedirectStandardError "dsh-boot1-err.log"
           Start-Sleep -Seconds 60
           Get-Content dsh-boot1.log -Tail 5
           Get-Content dsh-boot1-err.log -Tail 5
@@ -35,7 +35,7 @@ jobs:
           Get-Content "$prof\package.json"
       - name: Boot DSH web
         run: |
-          Start-Process -NoNewWindow -FilePath "npx.cmd" -ArgumentList "-y","@deepseek-ai/dsh@0.2.2-rc.5","--profile","web","--port","63990","--no-open" -RedirectStandardOutput "dsh-gui.log" -RedirectStandardError "dsh-gui-err.log"
+          Start-Process -NoNewWindow -FilePath "dsh.cmd" -ArgumentList "--profile","web","--port","63990","--no-open" -RedirectStandardOutput "dsh-gui.log" -RedirectStandardError "dsh-gui-err.log"
           Start-Sleep -Seconds 35
           Get-Content dsh-gui.log | Select-String "token=" | Select-Object -First 1
       - name: Install playwright chromium (isolated dir)
