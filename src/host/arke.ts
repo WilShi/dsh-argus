@@ -122,6 +122,22 @@ export function mockArkeCall(request: Record<string, unknown>): any {
   }
 }
 
+/** Launch Arke resident in background (tray, no window) so the Integration
+ * API (search/state) has a running instance to talk to. Idempotent: Arke's
+ * single-instance pipe forwards to the resident process. */
+export function launchArke(exe: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    try {
+      const child = spawn(exe, ['--background'], { detached: true, stdio: 'ignore', windowsHide: true })
+      child.on('error', reject)
+      child.unref()
+      resolve()
+    } catch (err) {
+      reject(err instanceof Error ? err : new Error(String(err)))
+    }
+  })
+}
+
 export interface ArkeProvisionDeps {
   platform: string
   mock: boolean

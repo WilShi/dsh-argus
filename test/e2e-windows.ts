@@ -222,6 +222,9 @@ async function main(): Promise<void> {
     writeFileSync(arkeCfg, '{}')
     console.log('seeded empty Arke settings (test-only, skips welcome hold)')
   }
+  const launched = await callApi('POST', '/api/arke/launch', {})
+  assert.equal(launched.value.ok, true, 'arke background launch accepted')
+  await sleep(4000)
   const opened = await arkeCall(arkeExe, { cmd: 'open', path: 'C:\\Windows' })
   assert.equal(opened.ok, true, 'arke open accepted')
   let arState: any = null

@@ -77,12 +77,22 @@ export function ArkePanel({ t }: { t: T }) {
     try {
       const r = await get('/arke/search', { q: query, limit: 100 })
       setHits(r?.hits ?? [])
-    } catch (e) { setError(errorMessage(e)); setHits(null) }
+    } catch (e) {
+      const msg = errorMessage(e)
+      if (/unavailable|not running/i.test(msg)) { setNotice(t('arkeNotRunningHint')); setHits(null) }
+      else { setError(msg); setHits(null) }
+    }
     finally { setSearching(false) }
   }
   const openInArke = async (path: string) => {
     setBusy(true); setError(null)
     try { await post('/arke/open', { path }); setNotice(t('arkeOpened')) }
+    catch (e) { setError(errorMessage(e)) }
+    finally { setBusy(false) }
+  }
+  const launch = async () => {
+    setBusy(true); setError(null)
+    try { await post('/arke/launch', {}); setNotice(t('arkeLaunched')); setTimeout(() => void refresh(), 3000) }
     catch (e) { setError(errorMessage(e)) }
     finally { setBusy(false) }
   }
@@ -106,6 +116,7 @@ export function ArkePanel({ t }: { t: T }) {
         <h2><ArkeIcon />{t('arkeTitle')}</h2>
         <span className={'argus-badge ' + (status?.installed ? 'ok' : 'warn')}>{status?.installed ? t('arkeInstalled') : t('arkeNotInstalled')}</span>
         {status?.source === 'bundled' ? <span className="argus-note">{t('arkeBundled')}</span> : null}
+        {status?.installed ? <button className="argus-btn" disabled={busy} onClick={() => void launch()}>{t('arkeLaunch')}</button> : null}
         <button className="argus-btn" onClick={() => void refresh()}>{t('refresh')}</button>
       </div>
       <div className="argus-scroll">
@@ -154,6 +165,20 @@ export function ArkePanel({ t }: { t: T }) {
             <button className="argus-btn" disabled={!activeFolder} onClick={() => void loadBrowse(activeFolder)}>{t('fsFollowArke')}</button>
           </div>
           {browse ? (
+            <div className="argus-crumbs">
+              {(() => {
+                const sep = browse.path.includes('\\') ? '\\' : '/'
+                const segs = browse.path.split(/[\\/]/).filter(Boolean)
+                return segs.map((seg: string, i: number) => (
+                  <span key={i} style={{ display: 'inline-flex', alignItems: 'center' }}>
+                    {i > 0 ? <span className="sep">{sep}</span> : null}
+                    <button onClick={() => void loadBrowse((sep === '/' ? '/' : '') + segs.slice(0, i + 1).join(sep))}>{seg}</button>
+                  </span>
+                ))
+              })()}
+            </div>
+          ) : null}
+          {browse ? (
             <table className="argus-table">
               <thead><tr><th>{t('fsName')}</th><th>{t('size')}</th><th>{t('fsModified')}</th><th style={{ textAlign: 'right' }}>{t('actions')}</th></tr></thead>
               <tbody>
@@ -169,7 +194,7 @@ export function ArkePanel({ t }: { t: T }) {
               </tbody>
             </table>
           ) : null}
-          {browse?.truncated ? <div className="argus-note">{t('fsTruncated')}</div> : null}
+          {browse ? <div className="argus-statusbar"><span>{browse.entries.length} {t('fsItems')}</span>{browse.truncated ? <span>{t('fsTruncated')}</span> : null}</div> : null}
           {preview ? (
             <div className="argus-card">
               <h3>{preview.name}</h3>

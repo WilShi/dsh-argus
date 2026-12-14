@@ -19,7 +19,7 @@ import { createApiHandler } from './api.ts'
 import { registerArgusTools } from './tools.ts'
 import { registerArgusProxyTools } from './proxy-tools.ts'
 import { registerArkeTools } from './tools.ts'
-import { findArke, arkeManagedDir, ArkeProvisioner, arkeCall, mockArkeCall, type ArkeDetectEnv } from './arke.ts'
+import { findArke, arkeManagedDir, ArkeProvisioner, arkeCall, mockArkeCall, launchArke, type ArkeDetectEnv } from './arke.ts'
 import { OpError, type ArgusConfig, type ArgusStatus, type EngineState } from './types.ts'
 
 /** Package version at runtime (lib/ or src/ anchor); no build-time define needed
@@ -59,7 +59,10 @@ export function apply(ctx: Context, config: ArgusConfig = {}): void {
   let arkePath: string | null = mock ? join(arkeManagedDir(arkeEnv), 'arke.exe') : findArke(platform, arkeEnv, config.arkePath)
   const arkeProvisioner = new ArkeProvisioner({
     platform, mock, env: arkeEnv,
-    onProvisioned: () => { arkePath = mock ? join(arkeManagedDir(arkeEnv), 'arke.exe') : findArke(platform, arkeEnv, config.arkePath) },
+    onProvisioned: () => {
+      arkePath = mock ? join(arkeManagedDir(arkeEnv), 'arke.exe') : findArke(platform, arkeEnv, config.arkePath)
+      if (platform === 'win32' && !mock && arkePath) void launchArke(arkePath).catch(() => undefined)
+    },
   })
   const arkeApi = async (cmd: string, params: Record<string, unknown> = {}): Promise<any> => {
     if (mock) return mockArkeCall({ cmd, ...params })
@@ -202,7 +205,7 @@ export function apply(ctx: Context, config: ArgusConfig = {}): void {
       platform, mock, getStatus, bridge, installer, launch,
       install: ch => installer.run(ch as InstallChannel),
       ops,
-      arke: { call: arkeApi, provision: () => arkeProvisioner.run(), status: async () => ({ installed: arkePath, progress: arkeProvisioner.progress, source: arkeProvisioner.lastSource }) },
+      arke: { call: arkeApi, provision: () => arkeProvisioner.run(), launch: async () => { if (arkePath && !mock) await launchArke(arkePath) }, status: async () => ({ installed: arkePath, progress: arkeProvisioner.progress, source: arkeProvisioner.lastSource }) },
     })
     routeDispose = ws.register({ kind: 'prefix', path: '/argus-plugin', handler, auth: 'required' })
   }
@@ -222,6 +225,9 @@ export function apply(ctx: Context, config: ArgusConfig = {}): void {
     if (platform === 'win32' && !mock && !arkePath) {
       // Arke is auto-provisioned from official releases (checksum-verified).
       void arkeProvisioner.run().catch(() => undefined)
+    } else if (platform === 'win32' && !mock && arkePath) {
+      // Already placed: ensure the resident instance is up for search/state.
+      void launchArke(arkePath).catch(() => undefined)
     }
     if (platform === 'win32' && !mock && argusPath && autoLaunch) {
       void launch(true).catch(() => undefined)

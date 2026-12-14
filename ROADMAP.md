@@ -7,6 +7,7 @@ Real Argus engine + official read-only MCP + in-DSH panel + gated OS-level opera
 - [x] Dual-face bundle (host + client), `platforms: ["win32"]` gate
 - [x] Detection / SHA256-verified official install (portable + NSIS silent) / tray launch
 - [x] Out-of-the-box vendored engine (v0.2.0): auto-provision + fresh-install AI-access preseed with disclosure; E2E run 49072136629 (engine source: bundled)
+- [x] Native-design restyle + Arke background auto-launch + explorer chrome (v0.5.0); GUI restyle verified
 - [x] In-DSH read-only file browse + preview in Arke panel (v0.4.0); GUI-verified (22 entries, real preview); E2E fs list step
 - [x] Arke integration (v0.3.0): Integration API v1 tools + search/state/open panel + left-nav entry; auto-provision SHA-256 verified; E2E run 49127711728 (open->state real navigation; search unavailable-until-index handled; first-run welcome hold documented + panel hint)
 - [x] `ctx.mcpManager.register('argus')` → 10 official tools for the agent

@@ -19,7 +19,7 @@ export interface ApiDeps {
   launch: (hidden: boolean) => Promise<void>
   install: (channel: string) => Promise<string>
   ops: { propose: (body: any) => Promise<any>; confirm: (nonce: string) => Promise<any> }
-  arke: { call: (cmd: string, params?: Record<string, unknown>) => Promise<any>; provision: () => Promise<string>; status: () => Promise<any> }
+  arke: { call: (cmd: string, params?: Record<string, unknown>) => Promise<any>; provision: () => Promise<string>; status: () => Promise<any>; launch: () => Promise<void> }
 }
 
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1'])
@@ -204,6 +204,9 @@ export function createApiHandler(deps: ApiDeps): (req: IncomingMessage, res: Ser
           }
           case '/api/arke/provision':
             return sendJson(res, 200, { ok: true, path: await deps.arke.provision() })
+          case '/api/arke/launch':
+            await deps.arke.launch()
+            return sendJson(res, 200, { ok: true })
           default:
             return sendJson(res, 404, { error: { code: 'not-found', message: 'unknown route ' + route } })
         }
@@ -211,9 +214,9 @@ export function createApiHandler(deps: ApiDeps): (req: IncomingMessage, res: Ser
 
       sendJson(res, 405, { error: { code: 'method-not-allowed', message: method } })
     } catch (err) {
-      const isOp = err instanceof OpError
+      const isOp = err instanceof OpError || (err as any)?.name === 'ArkeError'
       const state = (err as any)?.state
-      const code = isOp ? (err as OpError).code : state ? 'engine-' + state : 'internal'
+      const code = isOp ? (err as any).code : state ? 'engine-' + state : 'internal'
       sendJson(res, isOp ? (code === 'not-found' ? 404 : 400) : 502, { error: { code, message: err instanceof Error ? err.message : String(err) } })
     }
   }
