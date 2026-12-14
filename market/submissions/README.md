@@ -4,7 +4,7 @@ Prepared submission payloads and their status. See the root README for what the 
 
 | Channel | Payload | Status |
 |---|---|---|
-| GitHub topic dsh-plugin (auto-indexes) | repo topics | topic set. chainCAI/dsh-plugins-store: catalog generatedAt still 2026-12-13T06:09Z as of 2026-12-14 08:00 +08 (daily sync appears delayed/stalled); inclusion still pending, re-check next rounds. whoishuhu/dsh-plugin-index: **inactive since 2026-11-06** — do not expect inclusion |
+| GitHub topic dsh-plugin (auto-indexes) | repo topics | topic set (verified). chainCAI/dsh-plugins-store: sync active (generatedAt 2026-12-14T05:59Z) but our latest push landed after that window; inclusion expected next sync (16:00Z daily), re-check next round. whoishuhu/dsh-plugin-index: **inactive since 2026-11-06** — do not expect inclusion |
 | imsai-sh/awesome-deepseek-harness-plugins (1024Store, auto-merge fast path) | catalog entry wilshi--dsh-argus.json | PR #1217 submitted |
 | awesome-dsh-plugin/awesome-dsh-plugin (human review) | awesome-dsh-plugin.yml | **PR #22864 submitted 2026-12-14** (single file data/plugins/WilShi__dsh-argus.yml); CI check + Submission gate both SUCCESS; awaiting maintainer merge |
 | dshplugin/dsh-plugin-hub (dsh-plugin.org, issue form + human review) | dsh-plugin-hub-issue.md | **accepted** — issue #1099 closed COMPLETED by maintainer (2026-12-13): listing requirements met, auto-indexed next scan on dsh-plugin.org; in-app Hub needs npm package (published) |
