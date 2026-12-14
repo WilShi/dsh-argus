@@ -33,10 +33,18 @@ export class PulseBridge {
   private generation = 0
   ready: Promise<void>
   private readyResolve!: () => void
+  private readyReject!: (e: Error) => void
+  private readySettled = false
   enginePath: string | null = null
 
   constructor(private opts: PulseBridgeOpts = {}) {
-    this.ready = new Promise(r => { this.readyResolve = r })
+    this.ready = new Promise((res, rej) => { this.readyResolve = res; this.readyReject = rej })
+  }
+
+  private settleReady(e?: Error): void {
+    if (this.readySettled) return
+    this.readySettled = true
+    if (e) this.readyReject(e); else this.readyResolve()
   }
 
   start(): boolean {
@@ -56,7 +64,7 @@ export class PulseBridge {
         if (!line) continue
         let msg: any
         try { msg = JSON.parse(line) } catch { continue }
-        if (msg.event === 'ready') { this.readyResolve(); continue }
+        if (msg.event === 'ready') { this.settleReady(); continue }
         const p = this.pending.get(msg.id)
         if (!p) continue
         this.pending.delete(msg.id)
@@ -66,13 +74,15 @@ export class PulseBridge {
     })
     child.on('exit', code => {
       if (gen !== this.generation) return
+      this.settleReady(new Error('engine-exited: pulse-engine stopped (code ' + code + ')'))
       for (const [, p] of this.pending) p.reject(new Error('engine-exited: pulse-engine stopped'))
       this.pending.clear()
       this.child = null
       this.opts.onExit?.(code)
     })
-    child.on('error', () => {
+    child.on('error', (e) => {
       if (gen !== this.generation) return
+      this.settleReady(new Error('engine-spawn-failed: ' + e.message))
       for (const [, p] of this.pending) p.reject(new Error('engine-spawn-failed'))
       this.pending.clear()
       this.child = null

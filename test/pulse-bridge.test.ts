@@ -1,16 +1,23 @@
-import { test } from 'node:test'
+import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { PulseBridge, resolveEnginePath } from '../src/host/pulse-bridge.ts'
+
+const shared = new PulseBridge()
+shared.start()
+after(() => shared.stop())
+const readyWithTimeout = (b: PulseBridge, ms = 15000) => Promise.race([
+  b.ready,
+  new Promise((_, rej) => setTimeout(() => rej(new Error('ready timeout')), ms)),
+])
 
 test('engine binary resolves for this OS', () => {
   assert.ok(resolveEnginePath(), 'pulse-engine staged in vendor-bin or engine/target')
 })
 
 test('real engine: hello/overview/processes/history over stdio', async () => {
-  const b = new PulseBridge()
-  console.log('MARK start', b.start(), b.enginePath)
-  await b.ready
+  const b = shared
+  await readyWithTimeout(b)
   console.log('MARK ready')
   const hello = await b.call('hello')
   console.log('MARK hello', hello?.name)
@@ -29,22 +36,21 @@ test('real engine: hello/overview/processes/history over stdio', async () => {
 
 test('real engine: kill a sacrificial process', async () => {
   const victim = spawn(process.platform === 'win32' ? 'ping' : 'sleep', process.platform === 'win32' ? ['-n', '30', '127.0.0.1'] : ['30'], { stdio: 'ignore' })
-  const b = new PulseBridge()
-  b.start()
-  await b.ready
+  await new Promise(r => setTimeout(r, 1200))
+  const b = shared
+  await readyWithTimeout(b)
   try {
     const r = await b.call('op', { op: 'kill', pid: victim.pid })
     assert.equal(r.ok, true)
     await new Promise(res => victim.on('exit', res))
-  } finally { b.stop(); try { victim.kill() } catch { /* gone */ } }
+  } finally { try { victim.kill() } catch { /* gone */ } }
 })
 
 test('engine refuses RealTime priority and unknown ops', async () => {
-  const b = new PulseBridge()
-  b.start()
-  await b.ready
+  const b = shared
+  await readyWithTimeout(b)
   try {
     await assert.rejects(() => b.call('op', { op: 'priority', pid: process.pid, priority: 'RealTime' }))
     await assert.rejects(() => b.call('op', { op: 'nope', pid: process.pid }))
-  } finally { b.stop() }
+  } finally { /* shared bridge stopped in after() */ }
 })
