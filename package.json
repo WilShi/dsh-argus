@@ -1,5 +1,5 @@
 {
-  "name": "dsh-pulse",
+  "name": "dsh-syspulse",
   "version": "0.7.0",
   "description": "Pulse for DeepSeek Harness: fully self-implemented cross-platform (macOS/Windows/Linux) system monitor and file manager. Rust engine, zero third-party binaries.",
   "type": "module",

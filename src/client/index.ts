@@ -1,4 +1,4 @@
-/** dsh-pulse — Client face. Registers the Pulse monitor tab type in the right
+/** dsh-syspulse — Client face. Registers the Pulse monitor tab type in the right
  * sidebar, its guide entry, a left-nav global panel, locales and panel slots.
  * The Pulse files panel arrives in 0.8. */
 import type { Context } from '@deepseek-ai/cordis'
@@ -7,10 +7,10 @@ import { ArgusPanel, ArgusTabTitle, ArgusIcon, ArgusGlobalPage } from './ArgusPa
 import { zh, en } from './locales.ts'
 import panelCss from './panel.css'
 
-export const name = 'dsh-pulse-client'
+export const name = 'dsh-syspulse-client'
 export const inject = ['slots', 'locale', 'sidebarRight', 'sidebarRightTabs', 'layout', 'shortcuts']
 
-const ID = 'dsh-pulse'
+const ID = 'dsh-syspulse'
 const NS = 'pulse'
 const PANEL_ID = ID as never
 
@@ -34,30 +34,30 @@ export function apply(ctx: Context): void {
   const tabs = ctx.sidebarRightTabs
   if (!locale || !slots || !tabs) return
   const t = locale.bind(NS)
-  ctx.effect(() => locale.register(NS, { zh, en }), 'dsh-pulse.copy')
+  ctx.effect(() => locale.register(NS, { zh, en }), 'dsh-syspulse.copy')
   ctx.effect(() => tabs.register({
     id: ID, kind: 'pulse', multiple: false, priority: 'builtin',
     title: () => t('title'),
     guide: [{ id: 'open', order: 40, title: () => t('title'), description: () => t('guideDesc'), icon: ArgusIcon }],
-  }), 'dsh-pulse.type')
+  }), 'dsh-syspulse.type')
   const injectProps = (sessionId: unknown) => ({ sessionId, t })
   ctx.effect(() => slots.inject('sidebar.right.pane.tab', () => slots.register(
     { name: 'sidebar.right.pane.tab', key: ID, locale: NS, inject: injectProps }, ArgusPanel,
-  )), 'dsh-pulse.body')
+  )), 'dsh-syspulse.body')
   ctx.effect(() => slots.inject('sidebar.right.pane.tab.title', () => slots.register(
     { name: 'sidebar.right.pane.tab.title', key: ID, locale: NS, inject: injectProps }, ArgusTabTitle,
-  )), 'dsh-pulse.title')
+  )), 'dsh-syspulse.title')
 
   const layout = (ctx as any).layout
   const shortcuts = (ctx as any).shortcuts
   ctx.effect(() => slots.inject('sidebar.panellist', () => slots.register({
     name: 'sidebar.panellist', id: PANEL_ID, order: 20, label: () => t('title'), locale: NS,
-  }, ArgusIcon)), 'dsh-pulse.navrow')
+  }, ArgusIcon)), 'dsh-syspulse.navrow')
   ctx.effect(() => slots.inject('main', () => slots.register({
     name: 'main', key: PANEL_ID, locale: NS,
     store: defineStore({ init: () => ({}), actions: {} }),
     inject: () => ({ t }),
-  }, ArgusGlobalPage)), 'dsh-pulse.mainpanel')
+  }, ArgusGlobalPage)), 'dsh-syspulse.mainpanel')
   if (shortcuts) {
     ctx.effect(() => shortcuts.register({
       id: 'pulse.open', label: () => t('openArgus'),
@@ -65,6 +65,6 @@ export function apply(ctx: Context): void {
       defaults: {},
       regions: ['page'], modals: [],
       resolve: () => ({ status: 'handled', run: () => { layout?.selectPanel(PANEL_ID) } }),
-    }), 'dsh-pulse.shortcut')
+    }), 'dsh-syspulse.shortcut')
   }
 }

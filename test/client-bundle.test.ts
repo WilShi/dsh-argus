@@ -6,7 +6,7 @@ test('host and client bundles exist and follow the module-loader contract', () =
   assert.ok(existsSync('lib/index.js'), 'run pnpm build first')
   const client = readFileSync('lib/client.js', 'utf8')
   assert.ok(client.includes('window.__ModuleLoader__.load'))
-  assert.ok(client.includes('"dsh-pulse"'))
+  assert.ok(client.includes('"dsh-syspulse"'))
   assert.ok(client.includes('require("react")'))
   assert.ok(client.includes('sidebar.right.pane.tab'))
   assert.ok(client.includes('p-panel'))

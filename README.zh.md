@@ -1,4 +1,4 @@
-# dsh-pulse
+# dsh-syspulse
 
 **DeepSeek Harness 的 Pulse 插件**——完全自研的跨平台系统监控（0.8 起加文件管理），
 直接长在 DSH 里。不依赖任何第三方引擎二进制、不用下载、不连外部服务：一个约 0.6 MB
@@ -20,7 +20,7 @@ client 面用 DSH 自己的设计语言渲染面板。
 ## 安装
 
 ```
-dsh plugin add dsh-pulse
+dsh plugin add dsh-syspulse
 ```
 
 安装/升级后重启一次 DSH（host 启动时缓存 client bundle）。macOS(arm64/x64)、

@@ -1,4 +1,4 @@
-# dsh-pulse
+# dsh-syspulse
 
 **Pulse for DeepSeek Harness** — a fully self-implemented, cross-platform system
 monitor and (from 0.8) file manager, living inside DSH. No third-party engine
@@ -33,7 +33,7 @@ language.
 ## Install
 
 ```
-dsh plugin add dsh-pulse
+dsh plugin add dsh-syspulse
 ```
 
 Restart DSH once after install/upgrade (the host caches the client bundle at

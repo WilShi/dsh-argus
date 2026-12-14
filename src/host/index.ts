@@ -1,4 +1,4 @@
-/** dsh-pulse — Host face. Fully self-implemented cross-platform system engine
+/** dsh-syspulse — Host face. Fully self-implemented cross-platform system engine
  * (Rust sidecar, stdio JSON-RPC). No third-party engines, no mock mode:
  * the real engine runs on macOS / Windows / Linux alike. */
 import type { Context } from '@deepseek-ai/cordis'
@@ -8,7 +8,7 @@ import { createApiHandler } from './api.ts'
 import { registerPulseTools } from './tools.ts'
 import { createOpsService } from './ops-service.ts'
 
-export const name = 'dsh-pulse'
+export const name = 'dsh-syspulse'
 export const inject = ['tools', 'webServer']
 
 export interface PulseConfig {

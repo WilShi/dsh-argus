@@ -2,7 +2,7 @@
 
 ## Project
 
-dsh-pulse: a fully self-implemented, cross-platform (macOS / Windows / Linux)
+dsh-syspulse: a fully self-implemented, cross-platform (macOS / Windows / Linux)
 system-monitor + file-manager plugin for DeepSeek Harness. No third-party
 engine binaries, no Argus/Arke code or branding. Rust sidecar engine
 (`engine/`, crate pulse-engine) speaks line-delimited JSON-RPC over stdio;
