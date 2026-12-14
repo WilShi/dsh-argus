@@ -51,11 +51,38 @@ export function ArgusGlobalPage(props: { t: T }) {
 function Spark({ values }: { values: number[] | null }) {
   if (!values || values.length < 2) return null
   const max = Math.max(...values, 1)
-  const pts = values.map((v, i) => (i / (values.length - 1)) * 100 + ',' + (32 - (v / max) * 30)).join(' ')
+  const pts = values.map((v, i) => (i / (values.length - 1)) * 100 + ',' + (34 - (v / max) * 30))
   return (
-    <svg className="argus-spark" viewBox="0 0 100 32" preserveAspectRatio="none">
-      <polyline points={pts} />
+    <svg className="argus-spark" viewBox="0 0 100 36" preserveAspectRatio="none">
+      <polygon className="spark-area" points={'0,36 ' + pts.join(' ') + ' 100,36'} />
+      <polyline points={pts.join(' ')} />
     </svg>
+  )
+}
+
+/** Donut gauge in the native Argus visual language, DSH token colors. */
+function Gauge({ label, percent, sub }: { label: string; percent: unknown; sub?: string }) {
+  const p = typeof percent === 'number' && Number.isFinite(percent) ? Math.max(0, Math.min(100, percent)) : null
+  const C = 2 * Math.PI * 26
+  return (
+    <div className="argus-gauge">
+      <svg viewBox="0 0 64 64" width="76" height="76" aria-hidden="true">
+        <circle cx="32" cy="32" r="26" className="ring-bg" />
+        {p !== null ? <circle cx="32" cy="32" r="26" className="ring-fg" strokeDasharray={(p / 100) * C + ' ' + C} /> : null}
+        <text x="32" y="37" textAnchor="middle" className="ring-text">{p === null ? '—' : Math.round(p) + '%'}</text>
+      </svg>
+      <span className="g-k">{label}</span>
+      {sub ? <span className="g-s">{sub}</span> : null}
+    </div>
+  )
+}
+
+function Chip({ k, v, s }: { k: string; v: string; s?: string }) {
+  return (
+    <div className="argus-chip">
+      <div className="row"><span className="k">{k}</span><span className="v">{v}</span></div>
+      {s ? <span className="s">{s}</span> : null}
+    </div>
   )
 }
 
@@ -105,22 +132,31 @@ function Overview({ t, bump }: { t: T; bump: number }) {
   const leaks: any[] = ov.suspectedLeaks ?? ov.leaks ?? []
   return (
     <>
-      <div className="argus-grid">
-        <Metric k={t('cpu')} v={fmt(cpu.usagePercent) + ' %'} s={[cpu.name, fmt(cpu.packageCelsius, 0) + ' °C', fmt(cpu.packageWatts, 0) + ' W'].filter(x => x && x !== '— °C' && x !== '— W').join(' · ')} />
-        <Metric k={t('memory')} v={fmt(mem.usedPercent, 0) + ' %'} s={fmt(mem.usedMiB, 0) + ' / ' + fmt(mem.totalMiB, 0) + ' MiB'} />
-        <Metric k={t('disk')} v={fmt(disk.activePercent, 0) + ' %'} s={'R ' + fmt(disk.readKiBps, 0) + ' · W ' + fmt(disk.writeKiBps, 0) + ' KiB/s'} />
-        <Metric k={t('network')} v={fmt(nic.receiveKiBps, 0) + ' KiB/s'} s={t('send') + ' ' + fmt(nic.sendKiBps, 0) + ' KiB/s'} />
-        <Metric k={t('gpu')} v={fmt(gpu.usagePercent) + ' %'} s={fmt(gpu.dedicatedUsedMiB, 0) + ' / ' + fmt(gpu.dedicatedTotalMiB, 0) + ' MiB'} />
-        <Metric k={t('processCount')} v={String(ov.processes?.count ?? ov.processCount ?? '—')} s={t('uptime') + ' ' + fmt(ov.uptimeHours, 0) + ' ' + t('hours')} />
+      <div className="argus-dash">
+        <div className="argus-gauges">
+          <Gauge label={t('cpu')} percent={cpu.usagePercent} sub={[cpu.name, fmt(cpu.packageCelsius, 0) + ' °C', fmt(cpu.packageWatts, 0) + ' W'].filter(x => x && x !== '— °C' && x !== '— W').join(' · ')} />
+          <Gauge label={t('memory')} percent={mem.usedPercent} sub={fmt(mem.usedMiB, 0) + ' / ' + fmt(mem.totalMiB, 0) + ' MiB'} />
+          <Gauge label={t('gpu')} percent={gpu.usagePercent} sub={fmt(gpu.dedicatedUsedMiB, 0) + ' / ' + fmt(gpu.dedicatedTotalMiB, 0) + ' MiB'} />
+        </div>
+        <div className="argus-chips">
+          <Chip k={t('disk')} v={fmt(disk.activePercent, 0) + ' %'} s={'R ' + fmt(disk.readKiBps, 0) + ' · W ' + fmt(disk.writeKiBps, 0) + ' KiB/s'} />
+          <Chip k={t('network')} v={'↓ ' + fmt(nic.receiveKiBps, 0) + ' KiB/s'} s={'↑ ' + fmt(nic.sendKiBps, 0) + ' KiB/s'} />
+          <Chip k={t('processCount')} v={String(ov.processes?.count ?? ov.processCount ?? '—')} s={t('uptime') + ' ' + fmt(ov.uptimeHours, 0) + ' ' + t('hours')} />
+        </div>
       </div>
-      {series ? <div className="argus-card"><h3>{t('cpuTrend')}</h3><Spark values={series} /></div> : null}
+      {series ? (
+        <div className="argus-card">
+          <div className="argus-cardhead"><h3>{t('cpuTrend')}</h3><span className="argus-note">max {fmt(Math.max(...series), 0)} %</span></div>
+          <Spark values={series} />
+        </div>
+      ) : null}
       {leaks.length > 0 ? (
         <div className="argus-card">
           <h3>{t('leaks')}</h3>
           {leaks.map((l, i) => <div key={i} className="argus-note">{l.name} (PID {l.pid}) · {l.kind} {l.count} (+{l.growth}) — {t('leakHint')}</div>)}
         </div>
       ) : null}
-      <div className="argus-note">{t('sampleAge')}: {fmt(ov.sampleAgeSeconds)} s</div>
+      <div className="argus-statusbar argus-statusbar-fixed"><span>{t('sampleAge')}: {fmt(ov.sampleAgeSeconds)} s</span></div>
     </>
   )
 }

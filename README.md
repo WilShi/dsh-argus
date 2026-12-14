@@ -17,9 +17,11 @@ Captured in the real DSH web GUI (0.2.2-rc.5) with the mock engine; the real-eng
 
 | Overview | Confirmation dialog |
 |---|---|
-| ![Argus overview panel](assets/screenshots/argus-panel-overview.png) | ![Confirmation dialog](assets/screenshots/argus-confirm-dialog.png) |
+| ![Argus overview panel](assets/screenshots/redesign-argus.png) | ![Confirmation dialog](assets/screenshots/argus-confirm-dialog.png) |
 
 ![Argus processes tab](assets/screenshots/argus-processes.png)
+
+![Arke explorer panel with preview pane](assets/screenshots/redesign-arke.png)
 
 ## Arke integration (v0.3.0+)
 

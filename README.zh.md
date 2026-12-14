@@ -17,9 +17,11 @@
 
 | 概览 | 确认对话框 |
 |---|---|
-| ![Argus 概览面板](assets/screenshots/argus-panel-overview.png) | ![确认对话框](assets/screenshots/argus-confirm-dialog.png) |
+| ![Argus 概览面板](assets/screenshots/redesign-argus.png) | ![确认对话框](assets/screenshots/argus-confirm-dialog.png) |
 
 ![Argus 进程页](assets/screenshots/argus-processes.png)
+
+![Arke 资源管理器面板与预览栏](assets/screenshots/redesign-arke.png)
 
 ## Arke 集成（v0.3.0+）
 
