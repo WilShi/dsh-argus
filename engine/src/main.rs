@@ -63,15 +63,21 @@ fn err(code: &str, msg: String) -> Value { json!({"code": code, "message": msg})
 fn overview(s: &Shared) -> Value {
     let cpus = s.sys.cpus();
     let per: Vec<f32> = cpus.iter().map(|c| c.cpu_usage()).collect();
-    let disks: Vec<Value> = s.disks.iter().map(|d| json!({
-        "name": d.name().to_string_lossy(),
-        "mount": d.mount_point().to_string_lossy(),
-        "totalBytes": d.total_space(),
-        "availableBytes": d.available_space(),
-        "readKiBps": d.usage().read_bytes as f64 / 1024.0,
-        "writeKiBps": d.usage().written_bytes as f64 / 1024.0,
-        "isRemovable": d.is_removable(),
-    })).collect();
+    let mut disks: Vec<Value> = Vec::new();
+    for d in s.disks.iter() {
+        // APFS/Btrfs expose one physical disk per volume; dedupe identical devices.
+        let dup = disks.iter().any(|p| p["name"] == json!(d.name().to_string_lossy()) && p["totalBytes"] == json!(d.total_space()));
+        if dup { continue; }
+        disks.push(json!({
+            "name": d.name().to_string_lossy(),
+            "mount": d.mount_point().to_string_lossy(),
+            "totalBytes": d.total_space(),
+            "availableBytes": d.available_space(),
+            "readKiBps": d.usage().read_bytes as f64 / 1024.0,
+            "writeKiBps": d.usage().written_bytes as f64 / 1024.0,
+            "isRemovable": d.is_removable(),
+        }));
+    }
     let nets: Vec<Value> = s.networks.iter().map(|(name, n)| json!({
         "name": name,
         "receiveKiBps": n.received() as f64 / 1024.0,

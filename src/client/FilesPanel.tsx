@@ -54,7 +54,7 @@ export function FilesPanel({ t }: { t: T }) {
   const [rendered, setRendered] = useState(true)
   const [err, setErr] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-  const [confirm, setConfirm] = useState<{ nonce: string; summary: string } | null>(null)
+  const [confirm, setConfirm] = useState<{ nonces: string[]; summary: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [addr, setAddr] = useState(cwd)
   const [favorites, setFavorites] = useState<string[]>(loadLS('fav', []))
@@ -80,8 +80,13 @@ export function FilesPanel({ t }: { t: T }) {
       setRecent(r => { const n = [path, ...r.filter(x => x !== path)].slice(0, 8); saveLS('recent', n); return n })
       saveLS('cwd', path)
       setErr(null)
-    } catch (e) { setErr(errorMessage(e)) }
-  }, [])
+    } catch (e) {
+      const msg = errorMessage(e)
+      if (/fs-io|not-found|No such file|ENOENT/i.test(msg)) setErr(t('fsNotFound'))
+      else if (/access|permission|EACCES|EPERM/i.test(msg)) setErr(t('fsAccessDenied'))
+      else setErr(msg)
+    }
+  }, [t])
   useEffect(() => {
     void get('/fs/home').then(p => {
       setPlaces(p)
@@ -139,17 +144,36 @@ export function FilesPanel({ t }: { t: T }) {
     } catch (e) { setErr(errorMessage(e)) }
   }, [query, cwd])
 
+  const friendly = (e: unknown): string => {
+    const msg = errorMessage(e)
+    if (/fs-io|not-found|No such file|ENOENT/i.test(msg)) return t('fsNotFound')
+    if (/access|permission|EACCES|EPERM/i.test(msg)) return t('fsAccessDenied')
+    if (/fs-exists|exists/i.test(msg)) return t('fsExists')
+    return msg
+  }
   const proposeFs = async (body: any) => {
     setBusy(true); setErr(null)
-    try { const p = await post('/fs/propose', body); setConfirm({ nonce: p.nonce, summary: p.summary }) }
-    catch (e) { setErr(errorMessage(e)) }
+    try { const p = await post('/fs/propose', body); setConfirm({ nonces: [p.nonce], summary: p.summary }) }
+    catch (e) { setErr(friendly(e)) }
+    finally { setBusy(false) }
+  }
+  const proposeFsMany = async (bodies: any[], summary: string) => {
+    setBusy(true); setErr(null)
+    try {
+      const nonces: string[] = []
+      for (const b of bodies) { const p = await post('/fs/propose', b); nonces.push(p.nonce) }
+      setConfirm({ nonces, summary })
+    } catch (e) { setErr(friendly(e)) }
     finally { setBusy(false) }
   }
   const doConfirm = async () => {
     if (!confirm) return
     setBusy(true)
-    try { await post('/fs/confirm', { nonce: confirm.nonce }); setNotice(t('fsDone')); setConfirm(null); setSel(new Set()); setMoveTarget(null); setNewFolder(false); setRenaming(null); await load(cwd) }
-    catch (e) { setErr(errorMessage(e)); setConfirm(null) }
+    try {
+      for (const n of confirm.nonces) await post('/fs/confirm', { nonce: n })
+      setNotice(t('fsDone')); setConfirm(null); setSel(new Set()); setMoveTarget(null); setNewFolder(false); setRenaming(null); await load(cwd)
+    }
+    catch (e) { setErr(friendly(e)); setConfirm(null) }
     finally { setBusy(false) }
   }
 
@@ -169,11 +193,30 @@ export function FilesPanel({ t }: { t: T }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [entries, hits, cursor, cwd, openEntry, load])
   useEffect(() => { if (!notice) return; const id = setTimeout(() => setNotice(null), 3000); return () => clearTimeout(id) }, [notice])
+  useEffect(() => {
+    if (preview?.kind !== 'markdown' || !rendered) return
+    const root = document.querySelector('.p-md')
+    if (!root) return
+    let live = true
+    root.querySelectorAll('img').forEach(img => {
+      const src = img.getAttribute('src') ?? ''
+      if (!src.includes('/api/fs/raw?path=')) return
+      const path = decodeURIComponent(new URL(src, location.origin).searchParams.get('path') ?? '')
+      void get('/fs/raw', { path }).then(r => { if (live) img.src = 'data:' + r.mime + ';base64,' + r.base64 }).catch(() => undefined)
+    })
+    return () => { live = false }
+  }, [preview, rendered])
 
+  const splitLive = useRef(split)
   const onSplitDown = (e: React.MouseEvent) => {
     dragRef.current = { x: e.clientX, w: split }
-    const move = (ev: MouseEvent) => { if (dragRef.current) setSplit(Math.max(280, Math.min(720, dragRef.current.w + (dragRef.current.x - ev.clientX)))) }
-    const up = () => { dragRef.current = null; saveLS('split', split); window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up) }
+    const move = (ev: MouseEvent) => {
+      if (!dragRef.current) return
+      const w = Math.max(280, Math.min(720, dragRef.current.w + (dragRef.current.x - ev.clientX)))
+      splitLive.current = w
+      setSplit(w)
+    }
+    const up = () => { dragRef.current = null; saveLS('split', splitLive.current); window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up) }
     window.addEventListener('mousemove', move); window.addEventListener('mouseup', up)
   }
 
@@ -270,7 +313,7 @@ export function FilesPanel({ t }: { t: T }) {
       {moveTarget ? (
         <div className="p-batch"><span>{moveTarget === 'copy' ? t('fsCopyTo') : t('fsMoveTo')}</span>
           <input className="p-addr" style={{ flex: 1 }} autoFocus value={moveVal} onChange={e => setMoveVal(e.target.value)} />
-          <button className="p-btn mini primary" disabled={busy || !moveVal} onClick={() => { const first = selEntries[0]; if (first) void proposeFs({ op: moveTarget, from: first.path, to: joinPath(moveVal, first.name) }) }}>{t('confirm')}</button>
+          <button className="p-btn mini primary" disabled={busy || !moveVal || selEntries.length === 0} onClick={() => { void proposeFsMany(selEntries.map(e => ({ op: moveTarget, from: e.path, to: joinPath(moveVal, e.name) })), (moveTarget === 'copy' ? t('fsCopyTo') : t('fsMoveTo')) + ' × ' + selEntries.length + ': ' + selEntries.map(e => e.name).join(', ')) }}>{t('confirm')}</button>
           <button className="p-btn mini" onClick={() => setMoveTarget(null)}>{t('cancel')}</button></div>
       ) : null}
       <div className="p-explorer">

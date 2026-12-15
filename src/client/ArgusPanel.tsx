@@ -272,7 +272,7 @@ export function ArgusPanel({ t }: { t: T }) {
               <div className="p-batch">
                 <span>{t('selectedN').replace('{n}', String(sel.size))}</span>
                 <button className="p-btn mini danger" disabled={busy} onClick={() => void proposeMany([...sel].map(pid => ({ op: 'kill', pid })), t('batchKill').replace('{n}', String(sel.size)))}>{t('batchKill').replace('{n}', String(sel.size))}</button>
-                <select className="p-select" style={{ height: 22, fontSize: 11 }} defaultValue="" onChange={e => { const v = e.target.value; if (v) void proposeMany([...sel].map(pid => ({ op: 'priority', pid, priority: v })), t('batchPriority').replace('{n}', String(sel.size))); e.target.value = '' }}>
+                <select className="p-select" style={{ height: 22, fontSize: 11 }} defaultValue="" onChange={e => { const v = e.target.value; if (v) void proposeMany([...sel].map(pid => ({ op: 'priority', pid, priority: v })), t('batchPriority') + ' → ' + v + ' × ' + sel.size + ': PID ' + [...sel].join(', ')); e.target.value = '' }}>
                   <option value="">{t('batchPriority')}</option>
                   {['Idle', 'BelowNormal', 'Normal', 'AboveNormal', 'High'].map(c => <option key={c} value={c}>{c}</option>)}
                 </select>

@@ -95,6 +95,7 @@ pub fn op(params: &Value) -> Result<Value, Value> {
             let from = get("from").ok_or_else(|| super::err("bad-request", "from required".into()))?;
             let to = get("to").ok_or_else(|| super::err("bad-request", "to required".into()))?;
             if to.exists() { return Err(super::err("fs-exists", "destination exists".into())); }
+            if let Some(parent) = to.parent() { std::fs::create_dir_all(parent).map_err(|e| super::err("fs-io", e.to_string()))?; }
             if from.is_dir() { copy_dir(&from, &to).map_err(|e| super::err("fs-io", e.to_string()))?; }
             else { std::fs::copy(&from, &to).map_err(|e| super::err("fs-io", e.to_string()))?; }
             Ok(json!({"ok": true, "from": from.to_string_lossy(), "to": to.to_string_lossy()}))

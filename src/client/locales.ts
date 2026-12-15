@@ -203,6 +203,7 @@ export const zh: Record<string, string> = {
   fsPreview: '预览',
   fsRename: '重命名',
   fsDone: '操作完成',
+  fsExists: '目标已存在，请换一个名字或位置。',
 }
 
 export const en: Record<string, string> = {
@@ -409,4 +410,5 @@ export const en: Record<string, string> = {
   fsPreview: 'Preview',
   fsRename: 'Rename',
   fsDone: 'Done',
+  fsExists: 'Destination already exists; pick another name or place.',
 }
