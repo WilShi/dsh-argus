@@ -18,7 +18,10 @@
     "LICENSE",
     "market",
     "vendor-bin",
-    "engine"
+    "assets",
+    "engine/src",
+    "engine/Cargo.toml",
+    "engine/Cargo.lock"
   ],
   "dsh": {
     "manifestVersion": 1,
