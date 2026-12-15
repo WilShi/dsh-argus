@@ -69,6 +69,37 @@ fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+pub fn info(params: &Value) -> Result<Value, Value> {
+    let path = params.get("path").and_then(|v| v.as_str()).unwrap_or("");
+    if path.is_empty() { return Err(super::err("bad-request", "path required".into())); }
+    let p = Path::new(path);
+    let md = std::fs::metadata(p).map_err(|e| super::err("fs-io", e.to_string()))?;
+    let mtime = md.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0);
+    let mut items: u64 = 0;
+    let mut bytes: u64 = 0;
+    let mut truncated = false;
+    if md.is_dir() {
+        for e in walkdir::WalkDir::new(p).min_depth(1).max_depth(6) {
+            if items >= 20000 { truncated = true; break; }
+            let e = match e { Ok(e) => e, Err(_) => continue };
+            items += 1;
+            if e.file_type().is_file() { bytes += e.metadata().map(|m| m.len()).unwrap_or(0); }
+        }
+    } else { bytes = md.len(); }
+    Ok(json!({
+        "path": path,
+        "name": p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| path.to_string()),
+        "isDir": md.is_dir(),
+        "size": md.len(),
+        "totalBytes": bytes,
+        "items": items,
+        "truncated": truncated,
+        "mtimeSecs": mtime,
+        "ext": p.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default(),
+        "readonly": md.permissions().readonly(),
+    }))
+}
+
 pub fn op(params: &Value) -> Result<Value, Value> {
     let op = params.get("op").and_then(|v| v.as_str()).unwrap_or("");
     let paths: Vec<PathBuf> = params.get("paths").and_then(|v| v.as_array())

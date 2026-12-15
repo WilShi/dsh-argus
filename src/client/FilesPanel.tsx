@@ -45,7 +45,7 @@ export function FilesPanel({ t }: { t: T }) {
   const [entries, setEntries] = useState<Entry[]>([])
   const [hits, setHits] = useState<Entry[] | null>(null)
   const [query, setQuery] = useState('')
-  const [view, setView] = useState<'list' | 'columns' | 'gallery'>(loadLS('view', 'list'))
+  const [view, setView] = useState<'list' | 'grid' | 'columns' | 'gallery'>(loadLS('view', 'list'))
   const [compact, setCompact] = useState<boolean>(loadLS('compact', false))
   const [cols, setCols] = useState<{ path: string; entries: Entry[]; sel: string | null }[]>([])
   const [sel, setSel] = useState<Set<string>>(new Set())
@@ -188,6 +188,14 @@ export function FilesPanel({ t }: { t: T }) {
       if (e.key === 'ArrowDown') { e.preventDefault(); setCursor(c => Math.min(list.length - 1, c + 1)) }
       if (e.key === 'ArrowUp') { e.preventDefault(); setCursor(c => Math.max(0, c - 1)) }
       if (e.key === 'Enter' && list[cursor]) { void openEntry(list[cursor]) }
+      if (e.key === ' ' && list[cursor]) {
+        e.preventDefault()
+        const entry = list[cursor]
+        if (entry.isDir) {
+          setPreviewName(entry.name)
+          void get('/fs/info', { path: entry.path }).then(v => setPreview({ kind: 'info', ...v })).catch(er => setErr(friendly(er)))
+        } else void openEntry(entry)
+      }
       if (e.key === 'Backspace') { e.preventDefault(); void load(parentOf(cwd)) }
     }
     window.addEventListener('keydown', onKey)
@@ -261,6 +269,17 @@ export function FilesPanel({ t }: { t: T }) {
       return <table className="p-table"><thead><tr>{(rows[0] ?? []).map((h: string, i: number) => <th key={i}>{h}</th>)}</tr></thead><tbody>{rows.slice(1, 200).map((r: string[], i: number) => <tr key={i}>{r.map((c: string, j: number) => <td key={j}>{c}</td>)}</tr>)}</tbody></table>
     }
     if (preview.kind === 'json') return <pre className="p-pre">{prettyJson(preview.text ?? '') ?? preview.text}</pre>
+    if (preview.kind === 'info') return (
+      <div className="p-info">
+        <div className="p-info-row"><span>{t('fsName')}</span><b>{preview.name}</b></div>
+        <div className="p-info-row"><span>{t('path')}</span><b className="p-mono">{preview.path}</b></div>
+        <div className="p-info-row"><span>{t('fsInfo')}</span><b>{preview.isDir ? t('fsFolder') : (preview.ext || t('fsFile'))}</b></div>
+        {preview.isDir ? <div className="p-info-row"><span>{t('fsItems')}</span><b>{t('fsItemsN').replace('{n}', String(preview.items))}{preview.truncated ? '+' : ''}</b></div> : null}
+        <div className="p-info-row"><span>{t('fsTotalSize')}</span><b>{fmtSize(preview.totalBytes ?? preview.size ?? 0)}</b></div>
+        <div className="p-info-row"><span>{t('fsModified')}</span><b>{relTime(preview.mtimeSecs)}</b></div>
+        {preview.readonly ? <div className="p-info-row"><span>{t('fsReadonly')}</span><b>✓</b></div> : null}
+      </div>
+    )
     if (preview.kind === 'binary') return <div className="p-note">{t('fsBinary')} · {fmtSize(preview.size ?? 0)}</div>
     const lines = (preview.text ?? '').split('\n')
     return <pre className="p-pre p-code">{lines.map((l: string, i: number) => <span key={i} className="p-line"><span className="p-ln">{i + 1}</span>{l}</span>)}</pre>
@@ -286,6 +305,7 @@ export function FilesPanel({ t }: { t: T }) {
         </span>
         <span className="p-seg">
           <button className={view === 'list' ? 'on' : ''} onClick={() => { setView('list'); saveLS('view', 'list') }}>{t('fsViewList')}</button>
+          <button className={view === 'grid' ? 'on' : ''} onClick={() => { setView('grid'); saveLS('view', 'grid') }}>{t('fsGrid')}</button>
           <button className={view === 'columns' ? 'on' : ''} onClick={() => { setView('columns'); saveLS('view', 'columns') }}>{t('fsViewColumns')}</button>
           <button className={view === 'gallery' ? 'on' : ''} onClick={() => { setView('gallery'); saveLS('view', 'gallery') }}>{t('fsViewGallery')}</button>
         </span>
@@ -332,7 +352,7 @@ export function FilesPanel({ t }: { t: T }) {
           )) : null}
           <div className="p-lab" style={{ marginTop: 10 }}>{t('fsFavorites')}</div>
           {favorites.map(f => <button key={f} className={'p-place' + (cwd === f ? ' on' : '')} onClick={() => void load(f)}>{f.split(/[\\/]/).pop()}</button>)}
-          <button className="p-place" onClick={() => { const n = [...favorites, cwd]; setFavorites(n); saveLS('fav', n) }}>+ {t('fsAddFav')}</button>
+          <button className="p-place" onClick={() => { const n = [...favorites.filter(f => f !== cwd), cwd]; setFavorites(n); saveLS('fav', n) }}>+ {t('fsAddFav')}</button>
           <div className="p-lab" style={{ marginTop: 10 }}>{t('fsRecent')}</div>
           {recent.map(r => <button key={r} className={'p-place' + (cwd === r ? ' on' : '')} onClick={() => void load(r)}>{r.split(/[\\/]/).pop() || r}</button>)}
         </div>
@@ -351,6 +371,17 @@ export function FilesPanel({ t }: { t: T }) {
                 </div>
               ))}
             </div>
+          ) : view === 'grid' ? (
+            <div className="p-grid">
+              {list.map((e, i) => (
+                <button key={e.path} className={'p-gtile file' + (i === cursor ? ' cur' : '') + (sel.has(e.path) ? ' sel' : '')} onClick={() => setCursor(i)} onDoubleClick={() => void openEntry(e)}>
+                  <span className="p-gicon"><GridIcon kind={e.isDir ? 'dir' : ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp'].includes(e.ext) ? 'image' : ['md', 'txt', 'log'].includes(e.ext) ? 'text' : ['rs', 'ts', 'js', 'py', 'go', 'json', 'csv', 'html', 'css'].includes(e.ext) ? 'code' : 'file'} /></span>
+                  <span className="p-gname">{e.name}</span>
+                  <span className="p-gsize">{e.isDir ? t('fsFolder') : fmtSize(e.size)}</span>
+                </button>
+              ))}
+              {list.length === 0 ? <div className="p-note">{t('fsEmpty')}</div> : null}
+            </div>
           ) : view === 'gallery' ? (
             <div className="p-gallery">
               {list.filter(e => !e.isDir && ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp'].includes(e.ext)).map(e => (
@@ -368,7 +399,7 @@ export function FilesPanel({ t }: { t: T }) {
                     <td className="nm">
                       {renaming === e.path ? (
                         <input className="p-addr" autoFocus value={renameVal} onChange={ev => setRenameVal(ev.target.value)} onKeyDown={ev => { if (ev.key === 'Enter') void proposeFs({ op: 'rename', from: e.path, to: joinPath(cwd, renameVal) }); if (ev.key === 'Escape') setRenaming(null) }} />
-                      ) : (<span>{e.isDir ? '📁 ' : ''}{e.name}</span>)}
+                      ) : (<span className="p-namecell">{e.isDir ? <GridIcon kind="dir" /> : null}{e.name}</span>)}
                     </td>
                     <td className="n">{e.isDir ? '—' : fmtSize(e.size)}</td>
                     <td className="n p-mono" style={{ fontSize: 10.5 }}>{relTime(e.mtimeSecs)}</td>
@@ -407,6 +438,7 @@ export function FilesPanel({ t }: { t: T }) {
         <span>{list.length} {t('fsItems')}</span>
         {sel.size > 0 ? <span>{t('selectedN').replace('{n}', String(sel.size))} · {fmtSize(selSize)}</span> : null}
         <span className="p-mono">{cwd}</span>
+        <span>{t('fsSpaceHint')}</span>
         <span>{compact ? t('compact') : t('comfort')}</span>
       </div>
       {lightbox ? (
@@ -428,6 +460,15 @@ export function FilesPanel({ t }: { t: T }) {
       ) : null}
     </div>
   )
+}
+
+function GridIcon({ kind }: { kind: 'dir' | 'image' | 'text' | 'code' | 'file' }) {
+  const stroke = 'currentColor'
+  if (kind === 'dir') return <svg width="30" height="30" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 6.5C3 5.7 3.7 5 4.5 5h4l1.5 1.8h9.5c.8 0 1.5.7 1.5 1.5v9.2c0 .8-.7 1.5-1.5 1.5h-15C3.7 19 3 18.3 3 17.5v-11Z" stroke={stroke} strokeWidth="1.4" strokeLinejoin="round" /></svg>
+  if (kind === 'image') return <svg width="30" height="30" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2" stroke={stroke} strokeWidth="1.4" /><circle cx="9" cy="10" r="1.8" stroke={stroke} strokeWidth="1.3" /><path d="M4.5 17l4.5-4.5 3.5 3.5 3-3 4 4" stroke={stroke} strokeWidth="1.4" strokeLinejoin="round" /></svg>
+  if (kind === 'code') return <svg width="30" height="30" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8.5 8L5 12l3.5 4M15.5 8L19 12l-3.5 4M13 6l-2 12" stroke={stroke} strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
+  if (kind === 'text') return <svg width="30" height="30" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 3.5h8l4 4v13H6v-17Z" stroke={stroke} strokeWidth="1.4" strokeLinejoin="round" /><path d="M9 11h6M9 14.5h6M9 8h3" stroke={stroke} strokeWidth="1.3" strokeLinecap="round" /></svg>
+  return <svg width="30" height="30" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 3.5h8l4 4v13H6v-17Z" stroke={stroke} strokeWidth="1.4" strokeLinejoin="round" /><path d="M14 3.5v4h4" stroke={stroke} strokeWidth="1.4" strokeLinejoin="round" /></svg>
 }
 
 function GalleryTile({ entry, onOpen }: { entry: Entry; onOpen: () => void }) {

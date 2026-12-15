@@ -68,6 +68,7 @@ export function createApiHandler(deps: ApiDeps) {
           }
           case '/api/fs/list': return sendJson(res, 200, await deps.bridge.call('fs_list', { path: q.get('path') ?? '' }))
           case '/api/fs/search': return sendJson(res, 200, await deps.bridge.call('fs_search', { query: q.get('query') ?? '', root: q.get('root') ?? undefined, limit: clampInt(q.get('limit'), 100, 1, 500) }))
+          case '/api/fs/info': return sendJson(res, 200, await deps.bridge.call('fs_info', { path: q.get('path') ?? '' }))
           case '/api/fs/preview': return sendJson(res, 200, await fsPreview(q.get('path') ?? ''))
           case '/api/fs/raw': return sendJson(res, 200, await fsRaw(q.get('path') ?? ''))
           case '/api/fs/zip': return sendJson(res, 200, zipList(q.get('path') ?? ''))

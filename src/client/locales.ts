@@ -204,6 +204,14 @@ export const zh: Record<string, string> = {
   fsRename: '重命名',
   fsDone: '操作完成',
   fsExists: '目标已存在，请换一个名字或位置。',
+  fsGrid: '网格',
+  fsInfo: '类型',
+  fsFolder: '文件夹',
+  fsFile: '文件',
+  fsTotalSize: '总大小',
+  fsItemsN: '共 {n} 项',
+  fsReadonly: '只读',
+  fsSpaceHint: '空格 预览/简介',
 }
 
 export const en: Record<string, string> = {
@@ -411,4 +419,12 @@ export const en: Record<string, string> = {
   fsRename: 'Rename',
   fsDone: 'Done',
   fsExists: 'Destination already exists; pick another name or place.',
+  fsGrid: 'Grid',
+  fsInfo: 'Kind',
+  fsFolder: 'Folder',
+  fsFile: 'File',
+  fsTotalSize: 'Total size',
+  fsItemsN: '{n} items',
+  fsReadonly: 'Read-only',
+  fsSpaceHint: 'Space preview/info',
 }

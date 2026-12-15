@@ -170,3 +170,29 @@ tr:hover .p-rowacts, tr.cur .p-rowacts { opacity: 1; }
 .p-panel.compact .p-preview-body { padding: 8px; }
 .p-panel.compact .p-md { font-size: 12px; line-height: 1.5; }
 .p-panel.compact .p-pre { font-size: 10.5px; line-height: 1.45; }
+.p-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px; padding: 4px; }
+.p-gtile.file { padding: 10px 6px 8px; gap: 4px; }
+.p-gtile.file.cur { border-color: var(--dsw-alias-bg-brand, #2563eb); box-shadow: 0 0 0 1px var(--dsw-alias-bg-brand, #2563eb); }
+.p-gtile.file.sel { background: color-mix(in srgb, var(--dsw-alias-bg-brand, #2563eb) 8%, transparent); }
+.p-gicon { font-size: 30px; line-height: 1.2; }
+.p-gsize { font-size: 9.5px; color: var(--dsw-alias-label-tertiary, #adb2b8); font-variant-numeric: tabular-nums; }
+.p-info { display: flex; flex-direction: column; gap: 0; font-size: 12.5px; }
+.p-info-row { display: flex; justify-content: space-between; gap: 12px; padding: 7px 2px; border-bottom: 0.5px solid var(--dsw-alias-border-l1, #ebeef2); }
+.p-info-row span { color: var(--dsw-alias-label-secondary, #81858c); flex: none; }
+.p-info-row b { font-weight: 500; text-align: right; word-break: break-all; }
+.p-panel.compact .p-preview-toolbar { padding: 2px 6px; }
+.p-panel.compact .p-preview-body { padding: 5px; }
+.p-panel.compact .p-md { font-size: 11px; line-height: 1.45; }
+.p-panel.compact .p-pre { font-size: 10px; line-height: 1.35; }
+.p-panel.compact .p-img { max-height: 46vh; }
+.p-panel.compact .p-iframe { min-height: 200px; }
+.p-panel.compact .p-info { font-size: 11px; }
+.p-panel.compact .p-info-row { padding: 3px 2px; }
+.p-panel.compact .p-grid { grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 5px; }
+.p-panel.compact .p-gicon { font-size: 22px; }
+.p-panel.compact .p-gtile.file { padding: 6px 4px 5px; }
+.p-panel.compact .p-gname { font-size: 9.5px; }
+.p-namecell { display: inline-flex; align-items: center; gap: 6px; }
+.p-namecell svg { width: 15px; height: 15px; flex: none; color: var(--dsw-alias-label-secondary, #81858c); }
+.p-gicon { display: inline-flex; color: var(--dsw-alias-label-secondary, #81858c); }
+.p-gtile.file.cur .p-gicon, .p-gtile.file.sel .p-gicon { color: var(--dsw-alias-bg-brand, #2563eb); }

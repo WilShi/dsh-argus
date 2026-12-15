@@ -403,6 +403,7 @@ fn main() {
                 "startup" => Ok(startup()),
                 "op" => do_op(&mut g, &params),
                 "fs_list" => fs::list(&params),
+                "fs_info" => fs::info(&params),
                 "fs_search" => fs::search(&params),
                 "fs_op" => fs::op(&params),
                 _ => Err(err("unknown-method", format!("no method {method}"))),
