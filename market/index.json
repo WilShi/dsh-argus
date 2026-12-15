@@ -44,14 +44,12 @@
       "versions": [
         {
           "version": "0.9.0",
-          "publishTimestamp": 1797271921,
+          "publishTimestamp": 1797352743,
           "source": {
-            "type": "git",
-            "url": "https://github.com/WilShi/dsh-syspulse.git",
-            "commit": "06315e2fd7cce5281e27f4b8a723b23d39adcc30"
+            "type": "npm"
           },
           "engines": {
-            "dsh": ">=0.2.0-0 <0.3.0-0"
+            "dsh": ">=0.2.0-0 <0.4.0-0"
           }
         }
       ]
