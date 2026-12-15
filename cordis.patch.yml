@@ -1,15 +1,10 @@
-# Argus for DSH — bundle layer.
-# Inserts the dual-face plugin row: the Host face manages Argus (detect/install/
-# launch), registers the official Argus MCP server for the agent, serves the
-# panel API, and exposes gated operations. The Client face (dsh.client) renders
-# the Argus tab in the right sidebar.
+# dsh-syspulse (Pulse) — bundle layer.
+# Inserts the dual-face plugin row: the Host face bridges the self-implemented
+# cross-platform Rust engine (stdio JSON-RPC), serves the loopback panel API and
+# exposes confirmation-gated operations. The Client face renders Pulse panels.
 - insert:
-    - id: argus
-      name: dsh-argus
+    - id: pulse
+      name: dsh-syspulse
       config:
-        # Explicit path to argus.exe (portable copy). Empty = auto-detect.
-        argusPath: ''
-        # Launch Argus into the tray when the plugin activates (Windows only).
-        autoLaunch: true
-        # Developer mode: simulated engine + mock MCP. Never enable in production.
-        mock: false
+        # Explicit path to the pulse-engine binary. Empty = bundled per-OS binary.
+        enginePath: ''
