@@ -131,6 +131,18 @@ pub fn op(params: &Value) -> Result<Value, Value> {
             else { std::fs::copy(&from, &to).map_err(|e| super::err("fs-io", e.to_string()))?; }
             Ok(json!({"ok": true, "from": from.to_string_lossy(), "to": to.to_string_lossy()}))
         }
+        "open" => {
+            let p = get("path").ok_or_else(|| super::err("bad-request", "path required".into()))?;
+            if !p.exists() { return Err(super::err("fs-io", "no such file".into())); }
+            #[cfg(target_os = "macos")]
+            let cmd = "open";
+            #[cfg(target_os = "windows")]
+            let cmd = "explorer.exe";
+            #[cfg(all(unix, not(target_os = "macos")))]
+            let cmd = "xdg-open";
+            std::process::Command::new(cmd).arg(&p).spawn().map_err(|e| super::err("fs-io", e.to_string()))?;
+            Ok(json!({"ok": true, "path": p.to_string_lossy()}))
+        }
         "trash" => {
             if paths.is_empty() { return Err(super::err("bad-request", "paths required".into())); }
             trash::delete_all(&paths).map_err(|e| super::err("fs-io", e.to_string()))?;

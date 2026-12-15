@@ -17,7 +17,7 @@ await build({
   entryPoints: [join(root, 'src/host/index.ts')],
   outfile: join(root, 'lib/index.js'),
   bundle: true, platform: 'node', format: 'esm', target: 'node22',
-  external: ['@deepseek-ai/*', 'adm-zip'],
+  external: ['@deepseek-ai/*', 'adm-zip', 'mammoth', 'xlsx'],
   define: { __PLUGIN_VERSION__: JSON.stringify(pkg.version) },
   logLevel: 'info',
 })

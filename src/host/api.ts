@@ -3,6 +3,8 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { PulseBridge } from './pulse-bridge.ts'
 import { fsList, fsPreview, fsRaw } from './fs-read.ts'
 import { zipList, zipEntry } from './zip-read.ts'
+import { officePreview } from './office-read.ts'
+import { tarList, tarEntry } from './tar-read.ts'
 
 export interface ApiDeps {
   bridge: PulseBridge
@@ -71,8 +73,33 @@ export function createApiHandler(deps: ApiDeps) {
           case '/api/fs/info': return sendJson(res, 200, await deps.bridge.call('fs_info', { path: q.get('path') ?? '' }))
           case '/api/fs/preview': return sendJson(res, 200, await fsPreview(q.get('path') ?? ''))
           case '/api/fs/raw': return sendJson(res, 200, await fsRaw(q.get('path') ?? ''))
+          case '/api/fs/stream': {
+            const path = q.get('path') ?? ''
+            const { createReadStream, statSync } = await import('node:fs')
+            const { mimeFor } = await import('./fs-read.ts')
+            let st
+            try { st = statSync(path) } catch { return sendJson(res, 404, { error: { code: 'not-found', message: 'no such file' } }) }
+            if (!st.isFile()) return sendJson(res, 400, { error: { code: 'bad-path', message: 'not a file' } })
+            const range = req.headers.range
+            const mime = mimeFor(path)
+            if (range) {
+              const m = /bytes=(\d*)-(\d*)/.exec(range)
+              const start = m && m[1] ? parseInt(m[1], 10) : 0
+              const end = m && m[2] ? parseInt(m[2], 10) : st.size - 1
+              if (start >= st.size || end >= st.size || start > end) { res.writeHead(416, { 'Content-Range': 'bytes */' + st.size }); res.end(); return }
+              res.writeHead(206, { 'Content-Type': mime, 'Content-Range': 'bytes ' + start + '-' + end + '/' + st.size, 'Accept-Ranges': 'bytes', 'Content-Length': end - start + 1, 'Cache-Control': 'no-store' })
+              createReadStream(path, { start, end }).pipe(res)
+            } else {
+              res.writeHead(200, { 'Content-Type': mime, 'Content-Length': st.size, 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store' })
+              createReadStream(path).pipe(res)
+            }
+            return
+          }
           case '/api/fs/zip': return sendJson(res, 200, zipList(q.get('path') ?? ''))
           case '/api/fs/zipentry': return sendJson(res, 200, zipEntry(q.get('path') ?? '', q.get('entry') ?? ''))
+          case '/api/fs/office': return sendJson(res, 200, await officePreview(q.get('path') ?? ''))
+          case '/api/fs/tar': return sendJson(res, 200, tarList(q.get('path') ?? ''))
+          case '/api/fs/tarentry': return sendJson(res, 200, tarEntry(q.get('path') ?? '', q.get('entry') ?? ''))
           default: return sendJson(res, 404, { error: { code: 'not-found', message: 'unknown route ' + route } })
         }
       }

@@ -21,6 +21,7 @@ const relTime = (secs: number): string => {
   return new Date(secs * 1000).toLocaleDateString()
 }
 const joinPath = (base: string, name: string): string => base.endsWith('/') || base.endsWith('\\') ? base + name : base + (base.includes('\\') ? '\\' : '/') + name
+const streamUrl = (p: string): string => '/pulse-plugin/api/fs/stream?path=' + encodeURIComponent(p)
 const parentOf = (p: string): string => {
   const norm = p.replace(/[\\/]+$/, '')
   const i = Math.max(norm.lastIndexOf('/'), norm.lastIndexOf('\\'))
@@ -70,6 +71,8 @@ export function FilesPanel({ t }: { t: T }) {
   const [moveTarget, setMoveTarget] = useState<'copy' | 'move' | null>(null)
   const [moveVal, setMoveVal] = useState('')
   const [lightbox, setLightbox] = useState<string | null>(null)
+  const [sheetIdx, setSheetIdx] = useState(0)
+  const [slideIdx, setSlideIdx] = useState(0)
   const [recentQ, setRecentQ] = useState<string[]>(loadLS('rq', []))
   const searchRef = useRef<HTMLInputElement>(null)
   const addrRef = useRef<HTMLInputElement>(null)
@@ -112,23 +115,39 @@ export function FilesPanel({ t }: { t: T }) {
     }
     if (kind === 'pdf') {
       try {
-        const raw = await get('/fs/raw', { path: e.path })
         const pdfjs: any = await import('pdfjs-dist/legacy/build/pdf.mjs')
         const workerText: any = await import('pdfjs-dist/legacy/build/pdf.worker.min.mjs')
         pdfjs.GlobalWorkerOptions.workerSrc = URL.createObjectURL(new Blob([workerText.default ?? workerText], { type: 'text/javascript' }))
-        const bytes = Uint8Array.from(atob(raw.base64), c => c.charCodeAt(0))
-        const doc = await pdfjs.getDocument({ data: bytes, isEvalSupported: false }).promise
+        const doc = await pdfjs.getDocument({ url: streamUrl(e.path), isEvalSupported: false }).promise
         const page = await doc.getPage(1)
         const viewport = page.getViewport({ scale: 1.4 })
         const canvas = document.createElement('canvas')
         canvas.width = viewport.width; canvas.height = viewport.height
         await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise
         setPreview({ kind: 'pdf', url: canvas.toDataURL('image/png'), pages: doc.numPages })
-      } catch (er) { setErr(errorMessage(er)) }
+      } catch (er) { setPreview({ kind: 'unsupported', name: e.name, size: e.size, path: e.path, reason: 'pdf' }) }
+      return
+    }
+    if (kind === 'tar') {
+      try { setPreview({ kind: 'tar', entries: (await get('/fs/tar', { path: e.path })).entries, tarPath: e.path }) } catch (er) { setErr(friendly(er)) }
+      return
+    }
+    if (kind === 'office-doc' || kind === 'office-sheet' || kind === 'office-slides') {
+      try { setPreview(await get('/fs/office', { path: e.path })) } catch (er) { setPreview({ kind: 'unsupported', name: e.name, size: e.size, reason: 'office' }) }
+      return
+    }
+    if (kind === 'unsupported') { setPreview({ kind: 'unsupported', name: e.name, size: e.size, path: e.path }); return }
+    if (kind === 'font') { setPreview({ kind: 'font', url: streamUrl(e.path), name: e.name }); return }
+    if (kind === 'notebook') {
+      try {
+        const pv = await get('/fs/preview', { path: e.path })
+        const nb = JSON.parse(pv.text ?? '{}')
+        setPreview({ kind: 'notebook', cells: (nb.cells ?? []).slice(0, 200) })
+      } catch (er) { setErr(friendly(er)) }
       return
     }
     if (['image', 'audio', 'video'].includes(kind)) {
-      try { const raw = await get('/fs/raw', { path: e.path }); setPreview({ kind, url: 'data:' + raw.mime + ';base64,' + raw.base64, size: raw.size }) } catch (er) { setErr(errorMessage(er)) }
+      setPreview({ kind, url: streamUrl(e.path), size: e.size, path: e.path })
       return
     }
     try {
@@ -152,6 +171,8 @@ export function FilesPanel({ t }: { t: T }) {
     if (/fs-io|not-found|No such file|ENOENT/i.test(msg)) return t('fsNotFound')
     if (/access|permission|EACCES|EPERM/i.test(msg)) return t('fsAccessDenied')
     if (/fs-exists|exists/i.test(msg)) return t('fsExists')
+    if (/fs-too-large|too large/i.test(msg)) return t('fsTooLarge')
+    if (/fs-unsupported|unsupported/i.test(msg)) return t('fsUnsupported')
     return msg
   }
   const proposeFs = async (body: any) => {
@@ -247,9 +268,74 @@ export function FilesPanel({ t }: { t: T }) {
     if (preview.kind === 'html') return rendered
       ? <iframe className="p-iframe" sandbox="" srcDoc={preview.text} title="preview" />
       : <pre className="p-pre">{preview.text}</pre>
-    if (preview.kind === 'image') return <img className="p-img" src={preview.url} alt={previewName} style={{ cursor: 'zoom-in' }} onClick={() => setLightbox(preview.url)} />
-    if (preview.kind === 'audio') return <audio controls src={preview.url} style={{ width: '100%' }} />
-    if (preview.kind === 'video') return <video controls src={preview.url} style={{ width: '100%', maxHeight: '70%' }} />
+    if (preview.kind === 'unsupported') return (
+      <div className="p-note" style={{ display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'flex-start' }}>
+        <span>{preview.reason === 'codec' ? t('fsCodec') : t('fsUnsupported')} · {preview.name}{preview.size ? ' · ' + fmtSize(preview.size) : ''}</span>
+        <button className="p-btn" onClick={() => void proposeFs({ op: 'open', path: preview.path ?? joinPath(cwd, preview.name) })}>{t('fsOpenSystem')}</button>
+      </div>
+    )
+    if (preview.kind === 'office-doc') return <iframe className="p-iframe" sandbox="" srcDoc={DOMPurify.sanitize(preview.html ?? '')} title="docx" />
+    if (preview.kind === 'office-sheet') {
+      const sheets = preview.sheets ?? []
+      const sh = sheets[Math.min(sheetIdx, sheets.length - 1)]
+      return (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, height: '100%' }}>
+          <span className="p-seg" style={{ flex: 'none', overflowX: 'auto' }}>{sheets.map((s: any, i: number) => <button key={s.name} className={i === sheetIdx ? 'on' : ''} onClick={() => setSheetIdx(i)}>{s.name}</button>)}</span>
+          <div style={{ overflow: 'auto' }}>
+            <table className="p-table"><tbody>{(sh?.rows ?? []).map((r: string[], i: number) => <tr key={i}>{r.map((c: string, j: number) => i === 0 ? <th key={j}>{c}</th> : <td key={j}>{c}</td>)}</tr>)}</tbody></table>
+          </div>
+        </div>
+      )
+    }
+    if (preview.kind === 'office-slides') {
+      const slides = preview.slides ?? []
+      const sl = slides[Math.min(slideIdx, slides.length - 1)]
+      return (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10, height: '100%' }}>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flex: 'none' }}>
+            <button className="p-btn mini" disabled={slideIdx === 0} onClick={() => setSlideIdx(i => Math.max(0, i - 1))}>←</button>
+            <span className="p-note">{t('fsSlide')} {slideIdx + 1} / {slides.length}</span>
+            <button className="p-btn mini" disabled={slideIdx >= slides.length - 1} onClick={() => setSlideIdx(i => Math.min(slides.length - 1, i + 1))}>→</button>
+          </div>
+          <div style={{ overflow: 'auto', border: '0.5px solid var(--dsw-alias-border-l2, #e1e5ee)', borderRadius: 10, padding: 14, background: 'var(--dsw-alias-bg-module-platform, #fff)' }}>
+            {(sl?.texts ?? []).map((tx: string, i: number) => <div key={i} style={{ fontSize: i === 0 ? 18 : 13, fontWeight: i === 0 ? 600 : 400, margin: '6px 0' }}>{tx}</div>)}
+            {(sl?.images ?? []).map((u: string, i: number) => <img key={i} src={u} alt="" style={{ maxWidth: '100%', borderRadius: 6, margin: '6px 0' }} />)}
+          </div>
+        </div>
+      )
+    }
+    if (preview.kind === 'tar') return (
+      <table className="p-table"><thead><tr><th>{t('fsName')}</th><th className="n">{t('size')}</th></tr></thead>
+        <tbody>{(preview.entries ?? []).map((z: any) => (
+          <tr key={z.name} onClick={async () => {
+            if (z.isDir) return
+            try {
+              const ze = await get('/fs/tarentry', { path: preview.tarPath, entry: z.name })
+              const k = detectKind(z.name)
+              setPreviewName(z.name)
+              if (ze.kind === 'binary') setPreview({ kind: 'unsupported', name: z.name, size: ze.size })
+              else setPreview({ kind: k, text: ze.text, size: ze.size })
+            } catch (er) { setErr(friendly(er)) }
+          }}><td className="nm">{z.name}</td><td className="n">{z.isDir ? '—' : fmtSize(z.size)}</td></tr>
+        ))}</tbody></table>
+    )
+    if (preview.kind === 'notebook') return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        {(preview.cells ?? []).map((c: any, i: number) => (
+          <div key={i} style={{ border: '0.5px solid var(--dsw-alias-border-l2, #e1e5ee)', borderRadius: 8, padding: 10 }}>
+            <div className="p-lab">{c.cell_type}</div>
+            {c.cell_type === 'markdown'
+              ? <div className="p-md" dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(marked.parse((c.source ?? []).join('')) as string) }} />
+              : <pre className="p-pre">{(c.source ?? []).join('')}</pre>}
+            {(c.outputs ?? []).map((o: any, j: number) => <pre key={j} className="p-pre" style={{ marginTop: 6, color: 'var(--dsw-alias-label-secondary, #81858c)' }}>{Array.isArray(o.text) ? o.text.join('') : Array.isArray(o.data?.['text/plain']) ? o.data['text/plain'].join('') : String(o.text ?? '')}</pre>)}
+          </div>
+        ))}
+      </div>
+    )
+    if (preview.kind === 'font') return <FontPreview url={preview.url} name={preview.name} />
+    if (preview.kind === 'image') return <img className="p-img" src={preview.url} alt={previewName} style={{ cursor: 'zoom-in' }} onClick={() => setLightbox(preview.url)} onError={() => setPreview({ kind: 'unsupported', name: previewName, reason: 'codec' })} />
+    if (preview.kind === 'audio') return <audio controls src={preview.url} style={{ width: '100%' }} onError={() => setPreview({ kind: 'unsupported', name: previewName, reason: 'codec' })} />
+    if (preview.kind === 'video') return <video controls src={preview.url} style={{ width: '100%', maxHeight: '70%' }} onError={() => setPreview({ kind: 'unsupported', name: previewName, reason: 'codec' })} />
     if (preview.kind === 'pdf') return <div style={{ overflow: 'auto' }}><img className="p-img" src={preview.url} alt={previewName} /><div className="p-note">{preview.pages} pages · page 1</div></div>
     if (preview.kind === 'zip') return (
       <table className="p-table"><thead><tr><th>{t('fsName')}</th><th className="n">{t('size')}</th></tr></thead>
@@ -461,6 +547,33 @@ export function FilesPanel({ t }: { t: T }) {
           </div>
         </div>
       ) : null}
+    </div>
+  )
+}
+
+function FontPreview({ url, name }: { url: string; name: string }) {
+  const [ok, setOk] = useState<null | boolean>(null)
+  useEffect(() => {
+    let live = true
+    fetch(url, { credentials: 'same-origin' }).then(r => r.arrayBuffer()).then(async buf => {
+      try {
+        const face = new FontFace('pulse-preview-font', buf)
+        await face.load()
+        ;(document as any).fonts.add(face)
+        if (live) setOk(true)
+      } catch { if (live) setOk(false) }
+    }).catch(() => { if (live) setOk(false) })
+    return () => { live = false }
+  }, [url])
+  if (ok === null) return <div className="p-note">…</div>
+  if (!ok) return <div className="p-note">font load failed</div>
+  return (
+    <div style={{ fontFamily: 'pulse-preview-font', display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <div style={{ fontSize: 34 }}>AaBbGgQqRr 0123456789</div>
+      <div style={{ fontSize: 20 }}>The quick brown fox jumps over the lazy dog.</div>
+      <div style={{ fontSize: 16 }}>汉字预览：天地玄黄 宇宙洪荒 日月盈昃 辰宿列张</div>
+      <div style={{ fontSize: 12 }}>{}[]()&lt;&gt;=+-*/%#@!?;:,. — … ‘’ “”</div>
+      <div className="p-note" style={{ fontFamily: 'inherit' }}>{name}</div>
     </div>
   )
 }

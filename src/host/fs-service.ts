@@ -1,8 +1,8 @@
 /** Gated file operations over the pulse engine: propose -> single-use nonce -> confirm. */
 import type { PulseBridge } from './pulse-bridge.ts'
 
-export type FsOp = 'mkdir' | 'rename' | 'copy' | 'move' | 'trash' | 'delete'
-const FS_OPS: FsOp[] = ['mkdir', 'rename', 'copy', 'move', 'trash', 'delete']
+export type FsOp = 'mkdir' | 'rename' | 'copy' | 'move' | 'trash' | 'delete' | 'open'
+const FS_OPS: FsOp[] = ['mkdir', 'rename', 'copy', 'move', 'trash', 'delete', 'open']
 
 export function validatePath(p: unknown): string {
   if (typeof p !== 'string' || p.length === 0 || p.length > 4096) throw Object.assign(new Error('invalid path'), { code: 'bad-path' })
@@ -19,6 +19,7 @@ export function createFsService(deps: FsDeps) {
     const params: Record<string, unknown> = { op }
     let summary = ''
     if (op === 'mkdir') { params.path = validatePath(body.path); summary = 'Create folder ' + params.path }
+    else if (op === 'open') { params.path = validatePath(body.path); summary = 'Open with system default app: ' + params.path }
     else if (op === 'rename' || op === 'move' || op === 'copy') {
       params.from = validatePath(body.from); params.to = validatePath(body.to)
       summary = (op === 'copy' ? 'Copy ' : op === 'move' ? 'Move ' : 'Rename ') + params.from + ' → ' + params.to

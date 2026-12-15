@@ -213,6 +213,10 @@ export const zh: Record<string, string> = {
   fsReadonly: '只读',
   fsSpaceHint: '空格 预览/简介',
   fsHidden: '隐藏文件',
+  fsUnsupported: '该格式暂不支持内联预览',
+  fsOpenSystem: '用系统默认应用打开',
+  fsCodec: '浏览器无法解码该媒体格式',
+  fsSlide: '幻灯片',
 }
 
 export const en: Record<string, string> = {
@@ -429,4 +433,8 @@ export const en: Record<string, string> = {
   fsReadonly: 'Read-only',
   fsSpaceHint: 'Space preview/info',
   fsHidden: 'Hidden',
+  fsUnsupported: 'Inline preview not available for this format',
+  fsOpenSystem: 'Open with system default app',
+  fsCodec: 'Browser cannot decode this media format',
+  fsSlide: 'Slide',
 }

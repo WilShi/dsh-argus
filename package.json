@@ -75,7 +75,9 @@
   "dependencies": {
     "adm-zip": "^0.6.1",
     "dompurify": "^3.5.1",
+    "mammoth": "^1.13.1",
     "marked": "^18.4.1",
-    "pdfjs-dist": "^6.5.438"
+    "pdfjs-dist": "^6.5.438",
+    "xlsx": "^0.18.5"
   }
 }

@@ -1,18 +1,25 @@
 /** Preview kind detection and pure transforms (unit-testable in node). */
-export type PreviewKind = 'markdown' | 'html' | 'image' | 'audio' | 'video' | 'csv' | 'json' | 'code' | 'text' | 'binary' | 'zip' | 'pdf'
+export type PreviewKind = 'markdown' | 'html' | 'image' | 'audio' | 'video' | 'csv' | 'json' | 'code' | 'text' | 'binary' | 'zip' | 'pdf' | 'tar' | 'office-doc' | 'office-sheet' | 'office-slides' | 'notebook' | 'font' | 'rtf' | 'eml' | 'unsupported'
 
 const EXT_KIND: Record<string, PreviewKind> = {
   md: 'markdown', markdown: 'markdown', mdx: 'markdown',
   html: 'html', htm: 'html', xhtml: 'html',
   png: 'image', jpg: 'image', jpeg: 'image', gif: 'image', webp: 'image', svg: 'image', bmp: 'image', ico: 'image', avif: 'image',
   mp3: 'audio', wav: 'audio', ogg: 'audio', m4a: 'audio', flac: 'audio',
-  mp4: 'video', webm: 'video', mov: 'video', mkv: 'video',
+  mp4: 'video', webm: 'video', mov: 'video', m4v: 'video',
   csv: 'csv', tsv: 'csv',
   json: 'json', jsonc: 'json',
   js: 'code', mjs: 'code', cjs: 'code', ts: 'code', tsx: 'code', jsx: 'code', py: 'code', rs: 'code', go: 'code', java: 'code', c: 'code', h: 'code', cpp: 'code', cs: 'code', rb: 'code', php: 'code', sh: 'code', bash: 'code', ps1: 'code', css: 'code', scss: 'code', less: 'code', yml: 'code', yaml: 'code', toml: 'code', ini: 'code', cfg: 'code', xml: 'code', sql: 'code',
   txt: 'text', log: 'text',
-  zip: 'zip', '7z': 'zip', rar: 'zip', tar: 'zip', gz: 'zip',
+  zip: 'zip', tar: 'tar', tgz: 'tar',
   pdf: 'pdf',
+  docx: 'office-doc', xlsx: 'office-sheet', xlsm: 'office-sheet', xls: 'office-sheet', pptx: 'office-slides',
+  ipynb: 'notebook',
+  ttf: 'font', otf: 'font', woff: 'font', woff2: 'font',
+  rtf: 'rtf', eml: 'eml',
+  gz: 'unsupported', bz2: 'unsupported', xz: 'unsupported',
+  doc: 'unsupported', ppt: 'unsupported', '7z': 'unsupported', rar: 'unsupported', heic: 'unsupported', mkv: 'unsupported', avi: 'unsupported', midi: 'unsupported', mid: 'unsupported', sqlite: 'unsupported', db: 'unsupported', wasm: 'unsupported',
+  vue: 'code', svelte: 'code', astro: 'code', kt: 'code', kts: 'code', swift: 'code', lua: 'code', r: 'code', pl: 'code', bat: 'code', cmd: 'code', dockerfile: 'code', makefile: 'code', gitignore: 'code', env: 'code', conf: 'code', properties: 'code', gradle: 'code', jsonl: 'json', ndjson: 'json',
 }
 
 export function extOf(name: string): string {
@@ -21,6 +28,8 @@ export function extOf(name: string): string {
 }
 
 export function detectKind(name: string): PreviewKind {
+  const lower = name.toLowerCase()
+  if (lower.endsWith('.tar.gz') || lower.endsWith('.tgz') || lower.endsWith('.tar.bz2') || lower.endsWith('.tar.xz') || lower.endsWith('.tar')) return 'tar'
   return EXT_KIND[extOf(name)] ?? 'text'
 }
 

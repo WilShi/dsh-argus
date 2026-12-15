@@ -6,6 +6,8 @@ import { join } from 'node:path'
 import { PulseBridge } from '../src/host/pulse-bridge.ts'
 import { NonceStore } from '../src/host/operations.ts'
 import { createFsService } from '../src/host/fs-service.ts'
+import { officePreview } from '../src/host/office-read.ts'
+import { tarList, tarEntry } from '../src/host/tar-read.ts'
 
 const bridge = new PulseBridge()
 bridge.start()
@@ -49,6 +51,24 @@ test('engine fs: mkdir/copy/rename/list/search/delete through nonce gate', async
   await assert.rejects(() => fs.propose({ op: 'delete', paths: [] }))
   await assert.rejects(() => fs.propose({ op: 'mkdir', path: 'bad\u0000path' }))
   await rm(root, { recursive: true, force: true })
+})
+
+test('office and tar previews parse real fixtures', async () => {
+  const doc = await officePreview('/tmp/pulse-qa/sample.docx')
+  assert.equal(doc.kind, 'office-doc')
+  assert.ok(String(doc.html).includes('QA Docx'))
+  const sheet: any = await officePreview('/tmp/pulse-qa/sample.xlsx')
+  assert.equal(sheet.kind, 'office-sheet')
+  assert.equal(sheet.sheets.length, 2)
+  assert.equal(sheet.sheets[0].rows[1][0], 'apple')
+  const slides: any = await officePreview('/tmp/pulse-qa/sample.pptx')
+  assert.equal(slides.kind, 'office-slides')
+  assert.equal(slides.slides.length, 2)
+  assert.ok(slides.slides[0].texts.join(' ').includes('QA Slide One'))
+  const tar = tarList('/tmp/pulse-qa/sample.tar.gz')
+  assert.equal(tar.entries.length, 2)
+  const ent = tarEntry('/tmp/pulse-qa/sample.tar.gz', 'inner/note.md')
+  assert.ok(String(ent.text).includes('QA Markdown'))
 })
 
 test('engine fs: copy refuses existing destination', async () => {
