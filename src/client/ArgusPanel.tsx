@@ -76,9 +76,21 @@ export function ArgusPanel({ t }: { t: T }) {
   const [busy, setBusy] = useState(false)
   const [alertOpen, setAlertOpen] = useState(true)
   const searchRef = useRef<HTMLInputElement>(null)
+  const liveBuf = useRef<Record<string, number[]>>({ cpu: [], memory: [], diskRead: [], diskWrite: [], netRx: [], netTx: [] })
 
   const loadOverview = useCallback(async () => {
-    try { setOv(await get('/overview')); setErr(null) } catch (e) { setErr(errorMessage(e)) }
+    try {
+      const v = await get('/overview')
+      setOv(v); setErr(null)
+      const b = liveBuf.current
+      const push = (k: string, val: number) => { b[k] = [...(b[k] ?? []), val].slice(-60) }
+      push('cpu', v?.cpu?.usagePercent ?? 0)
+      push('memory', v?.memory?.usedPercent ?? 0)
+      push('diskRead', (v?.disks ?? []).reduce((a: number, d: any) => a + (d.readKiBps ?? 0), 0))
+      push('diskWrite', (v?.disks ?? []).reduce((a: number, d: any) => a + (d.writeKiBps ?? 0), 0))
+      push('netRx', (v?.networkAdapters ?? []).reduce((a: number, n: any) => a + (n.receiveKiBps ?? 0), 0))
+      push('netTx', (v?.networkAdapters ?? []).reduce((a: number, n: any) => a + (n.sendKiBps ?? 0), 0))
+    } catch (e) { setErr(errorMessage(e)) }
   }, [])
   useEffect(() => {
     void loadOverview()
@@ -158,6 +170,11 @@ export function ArgusPanel({ t }: { t: T }) {
   const net = nets[netIdx] ?? nets[0] ?? {}
   const cpuSeries = series?.series?.cpu?.mean ?? []
   const memSeries = series?.series?.memory?.mean ?? []
+  const sparkVals = (k: string): (number | null)[] => {
+    const m = series?.series?.[k]?.mean ?? []
+    const nums = m.filter((v: any) => typeof v === 'number')
+    return nums.length > 8 ? m : (liveBuf.current[k] ?? [])
+  }
 
   return (
     <div className={'p-panel' + (compact ? ' compact' : '')}>
@@ -205,41 +222,53 @@ export function ArgusPanel({ t }: { t: T }) {
                 </div>
               </div>
               <div className="p-cores">{(ov?.cpu?.perCore ?? []).map((v: number, i: number) => <i key={i} style={{ height: Math.max(4, Math.min(100, v)) + '%' }} title={fmt(v) + '%'} />)}</div>
-              <div className="p-ticks"><span>{ov?.cpu?.cores ?? '—'} cores</span>{(ov?.cpu?.frequencyMhz ?? 0) > 0 ? <span>{fmt(ov?.cpu?.frequencyMhz, 0)} MHz</span> : null}</div>
+              <div className="p-ticks"><span>{ov?.cpu?.cores ?? '—'} cores</span><span>load {fmt(Math.max(...(ov?.cpu?.perCore ?? [0])))}%</span></div>
+              <div className="p-chips">
+                {(ov?.cpu?.frequencyMhz ?? 0) > 0 ? <span className="p-chip"><b>{fmt(ov?.cpu?.frequencyMhz, 0)}</b> MHz</span> : null}
+                {(() => { const t = (ov?.temperatures ?? []).map((x: any) => x.celsius).filter((c: number) => Number.isFinite(c) && c > 0 && c < 110); return t.length ? <span className="p-chip"><b>{fmt(Math.max(...t), 0)}</b> °C</span> : null })()}
+                <span className="p-chip"><b>{ov?.cpu?.cores ?? '—'}</b> {t('cores')}</span>
+              </div>
             </div>
             <div className="p-card c-mem">
               <div className="p-lab">{t('memory')}</div>
               <div className="p-big">{fmt(ov?.memory?.usedPercent, 0)}<small>%</small></div>
-              <div className="p-membar"><i style={{ width: (ov?.memory?.usedPercent ?? 0) + '%', background: 'var(--dsw-alias-bg-brand, #2563eb)' }} /></div>
+              <div className="p-membar"><i style={{ width: (ov?.memory?.usedPercent ?? 0) + '%' }} /></div>
               <div className="p-legend"><span>{t('used')} <b>{fmt((ov?.memory?.usedMiB ?? 0) / 1024, 1)}</b></span><span>{t('total')} <b>{fmt((ov?.memory?.totalMiB ?? 0) / 1024, 1)} GiB</b></span></div>
+              {(ov?.memory?.swapTotalMiB ?? 0) > 0 ? (
+                <>
+                  <div className="p-membar" style={{ marginTop: 8, opacity: 0.75 }}><i style={{ width: Math.min(100, ((ov?.memory?.swapUsedMiB ?? 0) / (ov?.memory?.swapTotalMiB ?? 1)) * 100) + '%', background: 'var(--dsw-alias-label-secondary, #81858c)' }} /></div>
+                  <div className="p-legend"><span>swap <b>{fmt((ov?.memory?.swapUsedMiB ?? 0) / 1024, 1)}</b> / {fmt((ov?.memory?.swapTotalMiB ?? 0) / 1024, 1)} GiB</span></div>
+                </>
+              ) : null}
+              <div className="p-chips"><span className="p-chip"><b>{fmt((ov?.memory?.availableMiB ?? 0) / 1024, 1)}</b> GiB {t('available')}</span></div>
             </div>
             {(ov?.gpus?.length ?? 0) > 0 ? (
               <div className="p-card c-gpu">
                 <div className="p-lab">GPU</div>
                 <div className="p-big">{fmt(ov?.gpus?.[0]?.usagePercent ?? 0, 0)}<small>%</small></div>
                 <div className="p-sub">{fmt((ov?.gpus?.[0]?.dedicatedUsedMiB ?? 0) / 1024, 1)} / {fmt((ov?.gpus?.[0]?.dedicatedTotalMiB ?? 0) / 1024, 1)} GiB</div>
-                <Spark values={series?.series?.cpu?.mean ?? []} />
+                <Spark values={sparkVals('cpu')} />
               </div>
             ) : null}
             <div className="p-card c-net">
-              <div className="p-lab">{t('network')}
+              <div className="p-lab"><span className="p-tag">NET</span>
                 <select className="p-select" style={{ height: 22, fontSize: 10 }} value={netIdx} onChange={e => setNetIdx(Number(e.target.value))}>
                   {nets.map((n: any, i: number) => <option key={i} value={i}>{n.name}</option>)}
                 </select>
               </div>
               <div className="p-big" style={{ fontSize: 22 }}>↓ {fmt(net.receiveKiBps, 0)}<small> KiB/s</small></div>
               <div className="p-sub">↑ {fmt(net.sendKiBps, 0)} KiB/s</div>
-              <Spark values={series?.series?.netRx?.mean ?? []} />
+              <Spark values={sparkVals('netRx')} />
             </div>
             <div className={'p-card c-disk' + ((ov?.gpus?.length ?? 0) > 0 ? '' : ' wide')}>
-              <div className="p-lab">{t('disk')}
+              <div className="p-lab"><span className="p-tag">DISK</span>
                 <select className="p-select" style={{ height: 22, fontSize: 10 }} value={diskIdx} onChange={e => setDiskIdx(Number(e.target.value))}>
                   {disks.map((d: any, i: number) => <option key={i} value={i}>{d.name || d.mount}</option>)}
                 </select>
               </div>
               <div className="p-big" style={{ fontSize: 22 }}>{fmt(disk.readKiBps, 0)}<small> R KiB/s</small></div>
               <div className="p-sub">W {fmt(disk.writeKiBps, 0)} KiB/s · {fmt((disk.availableBytes ?? 0) / 1073741824, 0)} GiB free</div>
-              <Spark values={series?.series?.diskRead?.mean ?? []} />
+              <Spark values={sparkVals('diskRead')} />
             </div>
             <div className="p-card c-proc">
               <div className="p-lab">{t('processes')} · top 5 <button className="p-more" onClick={() => setTab('processes')}>{t('viewAll').replace('{n}', String(ov?.processes?.count ?? rows.length))}</button></div>
@@ -247,7 +276,7 @@ export function ArgusPanel({ t }: { t: T }) {
                 <thead><tr><th>{t('name')}</th><th className="n">PID</th><th className="n">CPU %</th><th className="n">{t('memoryMiB')}</th><th className="n">{t('diskRate')}</th></tr></thead>
                 <tbody>
                   {rows.slice(0, 5).map((r: any) => (
-                    <tr key={r.pid}><td className="nm">{r.name}</td><td className="n">{r.pid}</td><td className={'n ' + heat(r.cpuPercent ?? 0, 30, 8)}>{fmt(r.cpuPercent)}</td><td className="n">{fmt(r.memoryMiB, 0)}</td><td className="n">{fmt(r.diskReadKiBps, 0)}/{fmt(r.diskWriteKiBps, 0)}</td></tr>
+                    <tr key={r.pid}><td className="nm">{r.name}</td><td className="n">{r.pid}</td><td className={'n ' + heat(r.cpuPercent ?? 0, 30, 8)}>{fmt(r.cpuPercent)}<span className="p-bar"><i style={{ width: Math.min(100, r.cpuPercent ?? 0) + '%', background: 'var(--dsw-alias-bg-brand, #2563eb)' }} /></span></td><td className="n">{fmt(r.memoryMiB, 0)}</td><td className="n">{fmt(r.diskReadKiBps, 0)}/{fmt(r.diskWriteKiBps, 0)}</td></tr>
                   ))}
                 </tbody>
               </table>
@@ -287,7 +316,7 @@ export function ArgusPanel({ t }: { t: T }) {
                     <td><input type="checkbox" className="p-check" checked={sel.has(r.pid)} onChange={e => { const n = new Set(sel); if (e.target.checked) n.add(r.pid); else n.delete(r.pid); setSel(n) }} /></td>
                     <td className="nm"><span className="p-tree-indent" style={{ width: (r.depth ?? 0) * 14 }} />{r.name}</td>
                     <td className="n">{r.pid}</td>
-                    <td className={'n ' + heat(r.cpuPercent ?? 0, 30, 8)}>{fmt(r.cpuPercent)}</td>
+                    <td className={'n ' + heat(r.cpuPercent ?? 0, 30, 8)}>{fmt(r.cpuPercent)}<span className="p-bar"><i style={{ width: Math.min(100, r.cpuPercent ?? 0) + '%', background: 'var(--dsw-alias-bg-brand, #2563eb)' }} /></span></td>
                     <td className={'n ' + heat(r.memoryMiB ?? 0, 800, 300)}>{fmt(r.memoryMiB, 0)}</td>
                     <td className="n">{fmt(r.diskReadKiBps, 0)}/{fmt(r.diskWriteKiBps, 0)}</td>
                     <td className="n">

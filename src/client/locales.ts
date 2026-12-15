@@ -223,6 +223,9 @@ export const zh: Record<string, string> = {
   fsKeysHint: '单击预览 · 双击/Enter 本地打开 · Space 快览 · 右键菜单',
   fsOpenedSystem: '已交给系统默认应用打开',
   fsRevealed: '已在系统文件管理器中显示',
+  cores: '核',
+  available: '可用',
+  fsNoHits: '没有匹配的文件',
 }
 
 export const en: Record<string, string> = {
@@ -449,4 +452,7 @@ export const en: Record<string, string> = {
   fsKeysHint: 'Click preview · Dbl-click/Enter open locally · Space quick look · Right-click menu',
   fsOpenedSystem: 'Handed to system default app',
   fsRevealed: 'Revealed in system file manager',
+  cores: 'cores',
+  available: 'available',
+  fsNoHits: 'No matching files',
 }

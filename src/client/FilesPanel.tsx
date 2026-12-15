@@ -22,6 +22,8 @@ const relTime = (secs: number): string => {
 }
 const joinPath = (base: string, name: string): string => base.endsWith('/') || base.endsWith('\\') ? base + name : base + (base.includes('\\') ? '\\' : '/') + name
 const streamUrl = (p: string): string => '/pulse-plugin/api/fs/stream?path=' + encodeURIComponent(p)
+const kindClass = (e: Entry): string => e.isDir ? 'dir' : ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'ico', 'avif'].includes(e.ext) ? 'image' : ['mp4', 'm4v', 'webm', 'mov', 'mp3', 'wav', 'ogg', 'm4a', 'flac'].includes(e.ext) ? 'media' : ['zip', 'tar', 'tgz', 'gz', '7z', 'rar'].includes(e.ext) ? 'archive' : ['rs', 'ts', 'tsx', 'js', 'jsx', 'py', 'go', 'json', 'csv', 'html', 'css', 'md', 'yml', 'yaml', 'toml', 'sh'].includes(e.ext) ? 'code' : ['txt', 'log', 'rtf', 'eml'].includes(e.ext) ? 'text' : 'file'
+const gridKind = (e: Entry): 'dir' | 'image' | 'text' | 'code' | 'file' => e.isDir ? 'dir' : kindClass(e) === 'image' ? 'image' : kindClass(e) === 'code' ? 'code' : kindClass(e) === 'text' ? 'text' : 'file'
 const parentOf = (p: string): string => {
   const norm = p.replace(/[\\/]+$/, '')
   const i = Math.max(norm.lastIndexOf('/'), norm.lastIndexOf('\\'))
@@ -469,7 +471,7 @@ export function FilesPanel({ t }: { t: T }) {
             <div className="p-grid">
               {list.map((e, i) => (
                 <button key={e.path} className={'p-gtile file' + (i === cursor ? ' cur' : '') + (sel.has(e.path) ? ' sel' : '')} onClick={() => setCursor(i)} onDoubleClick={() => void openEntry(e)}>
-                  <span className="p-gicon"><GridIcon kind={e.isDir ? 'dir' : ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp'].includes(e.ext) ? 'image' : ['md', 'txt', 'log'].includes(e.ext) ? 'text' : ['rs', 'ts', 'js', 'py', 'go', 'json', 'csv', 'html', 'css'].includes(e.ext) ? 'code' : 'file'} /></span>
+                  <span className={'p-gicon p-kind ' + kindClass(e)}><GridIcon kind={gridKind(e)} /></span>
                   <span className="p-gname">{e.name}</span>
                   <span className="p-gsize">{e.isDir ? t('fsFolder') : fmtSize(e.size)}</span>
                 </button>
@@ -493,7 +495,7 @@ export function FilesPanel({ t }: { t: T }) {
                     <td className="nm">
                       {renaming === e.path ? (
                         <input className="p-addr" autoFocus value={renameVal} onChange={ev => setRenameVal(ev.target.value)} onKeyDown={ev => { if (ev.key === 'Enter') void proposeFs({ op: 'rename', from: e.path, to: joinPath(cwd, renameVal) }); if (ev.key === 'Escape') setRenaming(null) }} />
-                      ) : (<span className="p-namecell">{e.isDir ? <GridIcon kind="dir" /> : null}{e.name}</span>)}
+                      ) : (<span className="p-namecell"><span className={'p-kind ' + kindClass(e)}><GridIcon kind={gridKind(e)} /></span>{e.name}</span>)}
                     </td>
                     <td className="n">{e.isDir ? '—' : fmtSize(e.size)}</td>
                     <td className="n p-mono" style={{ fontSize: 10.5 }}>{relTime(e.mtimeSecs)}</td>
@@ -505,7 +507,7 @@ export function FilesPanel({ t }: { t: T }) {
                     </td>
                   </tr>
                 ))}
-                {list.length === 0 ? <tr><td colSpan={5} className="p-note" style={{ padding: 14 }}>{t('fsEmpty')}</td></tr> : null}
+                {list.length === 0 ? <tr><td colSpan={5}><div className="p-empty"><GridIcon kind="dir" /><span className="t">{hits ? t('fsNoHits') : t('fsEmpty')}</span>{hits ? <button className="p-btn mini" onClick={() => { setHits(null); setQuery('') }}>{t('fsClear')}</button> : <button className="p-btn mini" onClick={() => setNewFolder(true)}>{t('fsNewFolder')}</button>}</div></td></tr> : null}
               </tbody>
             </table>
           )}
@@ -516,6 +518,7 @@ export function FilesPanel({ t }: { t: T }) {
             <div className="p-preview" style={{ width: split }}>
               <div className="p-preview-toolbar">
                 <span className="p-lab">{previewName}</span>
+                <span className="p-pv-meta"><span className="p-tag">{(preview.kind ?? '').toUpperCase()}</span>{(() => { const en = entries.find(x => x.name === previewName); return en ? <span>{fmtSize(en.size)} · {relTime(en.mtimeSecs)}</span> : null })()}</span>
                 <span className="sp" style={{ flex: 1 }} />
                 <button className="p-btn mini" onClick={() => void proposeFs({ op: 'open', path: preview.path ?? joinPath(cwd, previewName) })}>{t('fsLocalOpen')}</button>
                 <button className="p-btn mini" onClick={() => void proposeFs({ op: 'reveal', path: preview.path ?? joinPath(cwd, previewName) })}>{navigator.platform.includes('Mac') ? t('fsFinder') : t('fsRevealFolder')}</button>
