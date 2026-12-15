@@ -60,6 +60,7 @@ export function FilesPanel({ t }: { t: T }) {
   const [addr, setAddr] = useState(cwd)
   const [favorites, setFavorites] = useState<string[]>([...new Set<string>(loadLS('fav', []))])
   const [showHidden, setShowHidden] = useState<boolean>(loadLS('hidden', false))
+  const visible = (es: Entry[]) => (showHidden ? es : es.filter(e => !e.name.startsWith('.')))
   const [recent, setRecent] = useState<string[]>(loadLS('recent', []))
   const [split, setSplit] = useState<number>(loadLS('split', 420))
   const [renaming, setRenaming] = useState<string | null>(null)
@@ -185,7 +186,7 @@ export function FilesPanel({ t }: { t: T }) {
       if (e.key === '/' && !inInput) { e.preventDefault(); searchRef.current?.focus(); return }
       if (e.key === 'Escape') { setLightbox(null); setPreview(null); setConfirm(null); setHits(null); return }
       if (inInput) return
-      const list = hits ?? entries
+      const list = visible(hits ?? entries)
       if (e.key === 'ArrowDown') { e.preventDefault(); setCursor(c => Math.min(list.length - 1, c + 1)) }
       if (e.key === 'ArrowUp') { e.preventDefault(); setCursor(c => Math.max(0, c - 1)) }
       if (e.key === 'Enter' && list[cursor]) { void openEntry(list[cursor]) }
@@ -230,7 +231,7 @@ export function FilesPanel({ t }: { t: T }) {
     window.addEventListener('mousemove', move); window.addEventListener('mouseup', up)
   }
 
-  const list = hits ?? entries
+  const list = visible(hits ?? entries)
   const selEntries = entries.filter(e => sel.has(e.path))
   const selSize = selEntries.reduce((a, e) => a + (e.isDir ? 0 : e.size), 0)
   const crumbs = cwd.split(/[\\/]/).filter(Boolean)
