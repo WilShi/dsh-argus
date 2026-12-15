@@ -196,3 +196,10 @@ tr:hover .p-rowacts, tr.cur .p-rowacts { opacity: 1; }
 .p-namecell svg { width: 15px; height: 15px; flex: none; color: var(--dsw-alias-label-secondary, #81858c); }
 .p-gicon { display: inline-flex; color: var(--dsw-alias-label-secondary, #81858c); }
 .p-gtile.file.cur .p-gicon, .p-gtile.file.sel .p-gicon { color: var(--dsw-alias-bg-brand, #2563eb); }
+.p-menu-mask { position: fixed; inset: 0; z-index: 1100; }
+.p-menu { position: fixed; min-width: 190px; background: var(--dsw-alias-bg-module-platform, #fff); border: 0.5px solid var(--dsw-alias-border-l3, #d0d3d6); border-radius: 10px; padding: 4px; box-shadow: 0 12px 32px -12px rgba(15,17,21,0.28); display: flex; flex-direction: column; }
+.p-menu button { font: inherit; font-size: 12px; text-align: left; background: none; border: none; color: var(--dsw-alias-label-primary, #0f1115); padding: 6px 10px; border-radius: 6px; cursor: pointer; }
+.p-menu button:hover { background: var(--dsw-alias-interactive-bg-hover, #ebeef2); }
+.p-menu button.danger { color: #dc2626; }
+.p-rowacts { opacity: 0.62; }
+tr:hover .p-rowacts, tr.cur .p-rowacts { opacity: 1; }

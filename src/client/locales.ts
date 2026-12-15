@@ -217,6 +217,12 @@ export const zh: Record<string, string> = {
   fsOpenSystem: '用系统默认应用打开',
   fsCodec: '浏览器无法解码该媒体格式',
   fsSlide: '幻灯片',
+  fsLocalOpen: '本地打开/编辑',
+  fsFinder: '在 Finder 显示',
+  fsRevealFolder: '在文件夹显示',
+  fsKeysHint: '单击预览 · 双击/Enter 本地打开 · Space 快览 · 右键菜单',
+  fsOpenedSystem: '已交给系统默认应用打开',
+  fsRevealed: '已在系统文件管理器中显示',
 }
 
 export const en: Record<string, string> = {
@@ -437,4 +443,10 @@ export const en: Record<string, string> = {
   fsOpenSystem: 'Open with system default app',
   fsCodec: 'Browser cannot decode this media format',
   fsSlide: 'Slide',
+  fsLocalOpen: 'Open / edit locally',
+  fsFinder: 'Show in Finder',
+  fsRevealFolder: 'Show in folder',
+  fsKeysHint: 'Click preview · Dbl-click/Enter open locally · Space quick look · Right-click menu',
+  fsOpenedSystem: 'Handed to system default app',
+  fsRevealed: 'Revealed in system file manager',
 }

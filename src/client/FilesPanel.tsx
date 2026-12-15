@@ -56,14 +56,14 @@ export function FilesPanel({ t }: { t: T }) {
   const [rendered, setRendered] = useState(true)
   const [err, setErr] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-  const [confirm, setConfirm] = useState<{ nonces: string[]; summary: string } | null>(null)
+  const [confirm, setConfirm] = useState<{ nonces: string[]; summary: string; op?: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [addr, setAddr] = useState(cwd)
   const [favorites, setFavorites] = useState<string[]>([...new Set<string>(loadLS('fav', []))])
   const [showHidden, setShowHidden] = useState<boolean>(loadLS('hidden', false))
   const visible = (es: Entry[]) => (showHidden ? es : es.filter(e => !e.name.startsWith('.')))
   const [recent, setRecent] = useState<string[]>(loadLS('recent', []))
-  const [split, setSplit] = useState<number>(loadLS('split', 420))
+  const [split, setSplit] = useState<number>(loadLS('split', 520))
   const [renaming, setRenaming] = useState<string | null>(null)
   const [renameVal, setRenameVal] = useState('')
   const [newFolder, setNewFolder] = useState(false)
@@ -73,6 +73,7 @@ export function FilesPanel({ t }: { t: T }) {
   const [lightbox, setLightbox] = useState<string | null>(null)
   const [sheetIdx, setSheetIdx] = useState(0)
   const [slideIdx, setSlideIdx] = useState(0)
+  const [menu, setMenu] = useState<{ x: number; y: number; entry: Entry } | null>(null)
   const [recentQ, setRecentQ] = useState<string[]>(loadLS('rq', []))
   const searchRef = useRef<HTMLInputElement>(null)
   const addrRef = useRef<HTMLInputElement>(null)
@@ -177,7 +178,7 @@ export function FilesPanel({ t }: { t: T }) {
   }
   const proposeFs = async (body: any) => {
     setBusy(true); setErr(null)
-    try { const p = await post('/fs/propose', body); setConfirm({ nonces: [p.nonce], summary: p.summary }) }
+    try { const p = await post('/fs/propose', body); setConfirm({ nonces: [p.nonce], summary: p.summary, op: body.op }) }
     catch (e) { setErr(friendly(e)) }
     finally { setBusy(false) }
   }
@@ -195,7 +196,7 @@ export function FilesPanel({ t }: { t: T }) {
     setBusy(true)
     try {
       for (const n of confirm.nonces) await post('/fs/confirm', { nonce: n })
-      setNotice(t('fsDone')); setConfirm(null); setSel(new Set()); setMoveTarget(null); setNewFolder(false); setRenaming(null); await load(cwd)
+      setNotice(confirm.op === 'open' ? t('fsOpenedSystem') : confirm.op === 'reveal' ? t('fsRevealed') : t('fsDone')); setConfirm(null); setSel(new Set()); setMoveTarget(null); setNewFolder(false); setRenaming(null); await load(cwd)
     }
     catch (e) { setErr(friendly(e)); setConfirm(null) }
     finally { setBusy(false) }
@@ -205,12 +206,16 @@ export function FilesPanel({ t }: { t: T }) {
     const onKey = (e: KeyboardEvent) => {
       const inInput = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement
       if (e.key === '/' && !inInput) { e.preventDefault(); searchRef.current?.focus(); return }
-      if (e.key === 'Escape') { setLightbox(null); setPreview(null); setConfirm(null); setHits(null); return }
+      if (e.key === 'Escape') { setMenu(null); setLightbox(null); setPreview(null); setConfirm(null); setHits(null); return }
       if (inInput) return
       const list = visible(hits ?? entries)
       if (e.key === 'ArrowDown') { e.preventDefault(); setCursor(c => Math.min(list.length - 1, c + 1)) }
       if (e.key === 'ArrowUp') { e.preventDefault(); setCursor(c => Math.max(0, c - 1)) }
-      if (e.key === 'Enter' && list[cursor]) { void openEntry(list[cursor]) }
+      if (e.key === 'Enter' && list[cursor]) {
+        const en = list[cursor]
+        if (en.isDir) void load(en.path)
+        else void proposeFs({ op: 'open', path: en.path })
+      }
       if (e.key === ' ' && list[cursor]) {
         e.preventDefault()
         const entry = list[cursor]
@@ -483,7 +488,7 @@ export function FilesPanel({ t }: { t: T }) {
               <thead><tr><th style={{ width: 28 }}><input type="checkbox" className="p-check" checked={sel.size > 0 && sel.size === entries.length} onChange={e => setSel(e.target.checked ? new Set(entries.map(x => x.path)) : new Set())} /></th><th>{t('fsName')}</th><th className="n">{t('size')}</th><th className="n">{t('fsModified')}</th><th className="n">{t('actions')}</th></tr></thead>
               <tbody>
                 {list.map((e, i) => (
-                  <tr key={e.path} className={(sel.has(e.path) ? 'sel ' : '') + (i === cursor ? 'cur' : '')} onDoubleClick={() => void openEntry(e)} onClick={() => setCursor(i)}>
+                  <tr key={e.path} className={(sel.has(e.path) ? 'sel ' : '') + (i === cursor ? 'cur' : '')} onDoubleClick={() => { if (e.isDir) void load(e.path); else void proposeFs({ op: 'open', path: e.path }) }} onClick={() => { setCursor(i); if (e.isDir) void load(e.path); else void openEntry(e) }} onContextMenu={ev => { ev.preventDefault(); setCursor(i); setMenu({ x: ev.clientX, y: ev.clientY, entry: e }) }}>
                     <td><input type="checkbox" className="p-check" checked={sel.has(e.path)} onChange={ev => { const n = new Set(sel); if (ev.target.checked) n.add(e.path); else n.delete(e.path); setSel(n) }} /></td>
                     <td className="nm">
                       {renaming === e.path ? (
@@ -512,6 +517,9 @@ export function FilesPanel({ t }: { t: T }) {
               <div className="p-preview-toolbar">
                 <span className="p-lab">{previewName}</span>
                 <span className="sp" style={{ flex: 1 }} />
+                <button className="p-btn mini" onClick={() => void proposeFs({ op: 'open', path: preview.path ?? joinPath(cwd, previewName) })}>{t('fsLocalOpen')}</button>
+                <button className="p-btn mini" onClick={() => void proposeFs({ op: 'reveal', path: preview.path ?? joinPath(cwd, previewName) })}>{navigator.platform.includes('Mac') ? t('fsFinder') : t('fsRevealFolder')}</button>
+                <button className="p-btn mini" onClick={() => { void navigator.clipboard?.writeText(preview.path ?? joinPath(cwd, previewName)); setNotice(t('pvCopied')) }}>{t('pvCopy')}</button>
                 {['markdown', 'html'].includes(preview.kind) ? (
                   <span className="p-seg"><button className={rendered ? 'on' : ''} onClick={() => setRendered(true)}>{t('pvRendered')}</button><button className={rendered ? '' : 'on'} onClick={() => setRendered(false)}>{t('pvSource')}</button></span>
                 ) : null}
@@ -527,9 +535,23 @@ export function FilesPanel({ t }: { t: T }) {
         <span>{list.length} {t('fsItems')}</span>
         {sel.size > 0 ? <span>{t('selectedN').replace('{n}', String(sel.size))} · {fmtSize(selSize)}</span> : null}
         <span className="p-mono">{cwd}</span>
-        <span>{t('fsSpaceHint')}</span>
+        <span>{t('fsKeysHint')}</span>
         <span>{compact ? t('compact') : t('comfort')}</span>
       </div>
+      {menu ? (
+        <div className="p-menu-mask" onClick={() => setMenu(null)} onContextMenu={ev => { ev.preventDefault(); setMenu(null) }}>
+          <div className="p-menu" style={{ left: Math.min(menu.x, window.innerWidth - 220), top: Math.min(menu.y, window.innerHeight - 320) }} onClick={ev => ev.stopPropagation()}>
+            <button onClick={() => { setMenu(null); void openEntry(menu.entry) }}>{t('fsPreview')}</button>
+            <button onClick={() => { setMenu(null); void proposeFs({ op: 'open', path: menu.entry.path }) }}>{t('fsLocalOpen')}</button>
+            <button onClick={() => { setMenu(null); void proposeFs({ op: 'reveal', path: menu.entry.path }) }}>{navigator.platform.includes('Mac') ? t('fsFinder') : t('fsRevealFolder')}</button>
+            <button onClick={() => { setMenu(null); void navigator.clipboard?.writeText(menu.entry.path); setNotice(t('pvCopied')) }}>{t('pvCopy')}</button>
+            <button onClick={() => { setMenu(null); setRenaming(menu.entry.path); setRenameVal(menu.entry.name) }}>{t('fsRename')}</button>
+            <button onClick={() => { setMenu(null); setSel(new Set([menu.entry.path])); setMoveTarget('copy'); setMoveVal(cwd) }}>{t('fsCopyTo')}</button>
+            <button onClick={() => { setMenu(null); setSel(new Set([menu.entry.path])); setMoveTarget('move'); setMoveVal(cwd) }}>{t('fsMoveTo')}</button>
+            <button className="danger" onClick={() => { setMenu(null); void proposeFs({ op: 'trash', paths: [menu.entry.path] }) }}>{t('fsTrash')}</button>
+          </div>
+        </div>
+      ) : null}
       {lightbox ? (
         <div className="p-lightbox" onClick={() => setLightbox(null)}><img src={lightbox} alt={previewName} /></div>
       ) : null}
