@@ -372,6 +372,8 @@ fn main() {
             std::thread::sleep(Duration::from_secs(1));
         });
     }
+    // First sample synchronously so the very first overview already has data.
+    { let mut g = shared.lock().unwrap(); refresh_all(&mut g); }
     println!("{}", json!({"event": "ready", "name": "pulse-engine", "version": env!("CARGO_PKG_VERSION"), "platform": std::env::consts::OS, "arch": std::env::consts::ARCH}));
     let stdin = std::io::stdin();
     let mut stdout = std::io::stdout();
