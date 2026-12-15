@@ -48,7 +48,7 @@
           "source": {
             "type": "git",
             "url": "https://github.com/WilShi/dsh-syspulse.git",
-            "commit": "ab734e129e5345ecb48d33535f01db233e4580c8"
+            "commit": "06315e2fd7cce5281e27f4b8a723b23d39adcc30"
           },
           "engines": {
             "dsh": ">=0.2.0-0 <0.3.0-0"
