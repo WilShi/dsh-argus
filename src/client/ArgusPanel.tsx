@@ -91,7 +91,7 @@ export function ArgusPanel({ t }: { t: T }) {
   useEffect(() => {
     if (tab !== 'processes') return
     const load = async () => {
-      try { const v = await get('/processes', { sort, limit: compact ? 60 : 40, name: filter }); setRows(v?.processes ?? []); setErr(null) } catch (e) { setErr(errorMessage(e)) }
+      try { const v = await get('/processes', { sort, limit: compact ? 100 : 40, name: filter }); setRows(v?.processes ?? []); setErr(null) } catch (e) { setErr(errorMessage(e)) }
     }
     void load()
     if (paused) return
@@ -358,6 +358,7 @@ export function ArgusPanel({ t }: { t: T }) {
         <span>{ov?.processes?.count ?? '—'} {t('processes')}</span>
         <span>{t('uptime')} {fmt(ov?.uptimeHours, 0)}{t('hours')}</span>
         <span>{leaks.length} ALERTS</span>
+        <span>{compact ? t('compact') : t('comfort')}</span>
       </div>
       {confirm ? (
         <div className="p-modal-mask" onClick={() => setConfirm(null)}>

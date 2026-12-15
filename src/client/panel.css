@@ -132,23 +132,41 @@ tr:hover .p-rowacts, tr.cur .p-rowacts { opacity: 1; }
 .p-lightbox { position: fixed; inset: 0; z-index: 1200; background: rgba(15,17,21,0.82); display: flex; align-items: center; justify-content: center; cursor: zoom-out; }
 .p-lightbox img { max-width: 92vw; max-height: 92vh; border-radius: 10px; box-shadow: 0 24px 80px -20px rgba(0,0,0,0.6); }
 @media (prefers-reduced-motion: reduce) { .p-panel *, .p-panel *::after, .p-panel *::before { animation: none !important; transition: none !important; } }
-.p-panel.compact { font-size: 12px; }
-.p-panel.compact .p-table td { padding: 3px 8px; }
-.p-panel.compact .p-table th { padding: 4px 8px; }
-.p-panel.compact .p-card { padding: 9px 12px; border-radius: 10px; }
-.p-panel.compact .p-bento { gap: 8px; padding: 10px 16px; }
-.p-panel.compact .p-big { font-size: 24px; }
-.p-panel.compact .p-gaugerow svg { width: 68px; height: 68px; }
-.p-panel.compact .p-cores { height: 22px; margin-top: 6px; }
-.p-panel.compact .p-spark { height: 30px; }
-.p-panel.compact .p-head { height: 42px; }
-.p-panel.compact .p-cmdbar { margin: 8px 16px 0; padding: 4px 8px; }
-.p-panel.compact .p-tabs { padding: 6px 16px 0; }
-.p-panel.compact .p-tab { padding: 5px 10px; font-size: 12px; }
-.p-panel.compact .p-toolbar { padding: 6px 16px; }
-.p-panel.compact .p-explorer { padding: 6px 16px 8px; }
-.p-panel.compact .p-place { padding: 3px 8px; font-size: 11.5px; }
-.p-panel.compact .p-colitem { padding: 2px 8px; font-size: 11.5px; }
-.p-panel.compact .p-status { padding: 4px 16px; }
-.p-panel.compact .p-btn { height: 24px; }
-.p-panel.compact .p-btn.mini { height: 19px; font-size: 10.5px; }
+/.p-panel.compact { font-size: 11.5px; }
+.p-panel.compact .p-table td { padding: 1px 8px; line-height: 1.35; font-size: 11.5px; }
+.p-panel.compact .p-table th { padding: 2px 8px; font-size: 9px; }
+.p-panel.compact .p-card { padding: 6px 10px; border-radius: 8px; }
+.p-panel.compact .p-bento { gap: 6px; padding: 8px 14px; }
+.p-panel.compact .p-big { font-size: 19px; }
+.p-panel.compact .p-big small { font-size: 10px; }
+.p-panel.compact .p-gaugerow { gap: 10px; margin-top: 4px; }
+.p-panel.compact .p-gaugerow svg { width: 46px; height: 46px; }
+.p-panel.compact .p-cores { height: 14px; margin-top: 4px; gap: 2px; }
+.p-panel.compact .p-spark { height: 20px; margin-top: 2px; }
+.p-panel.compact .p-membar { height: 5px; margin-top: 5px; }
+.p-panel.compact .p-legend { font-size: 9px; margin-top: 3px; gap: 8px; }
+.p-panel.compact .p-ticks { font-size: 8px; }
+.p-panel.compact .p-sub { font-size: 9.5px; }
+.p-panel.compact .p-lab { font-size: 8.5px; }
+.p-panel.compact .p-head { height: 36px; padding: 0 14px; }
+.p-panel.compact .p-head h1 { font-size: 13px; }
+.p-panel.compact .p-cmdbar { margin: 6px 14px 0; padding: 3px 6px; border-radius: 8px; }
+.p-panel.compact .p-tabs { padding: 4px 14px 0; }
+.p-panel.compact .p-tab { padding: 3px 9px; font-size: 11px; }
+.p-panel.compact .p-toolbar { padding: 4px 14px; gap: 6px; }
+.p-panel.compact .p-explorer { padding: 4px 14px 6px; }
+.p-panel.compact .p-places { flex-basis: 140px; }
+.p-panel.compact .p-place { padding: 2px 7px; font-size: 11px; }
+.p-panel.compact .p-colitem { padding: 1px 7px; font-size: 11px; }
+.p-panel.compact .p-gtile img { height: 72px; }
+.p-panel.compact .p-gname { font-size: 9.5px; }
+.p-panel.compact .p-status { padding: 3px 14px; font-size: 8.5px; gap: 10px; }
+.p-panel.compact .p-btn { height: 22px; font-size: 11px; padding: 0 8px; }
+.p-panel.compact .p-btn.mini { height: 17px; font-size: 10px; padding: 0 6px; }
+.p-panel.compact .p-select { height: 22px; font-size: 11px; }
+.p-panel.compact .p-crumbs { padding: 4px 14px 0; }
+.p-panel.compact .p-crumb { font-size: 10.5px; padding: 1px 3px; }
+.p-panel.compact .p-preview-toolbar { padding: 4px 8px; }
+.p-panel.compact .p-preview-body { padding: 8px; }
+.p-panel.compact .p-md { font-size: 12px; line-height: 1.5; }
+.p-panel.compact .p-pre { font-size: 10.5px; line-height: 1.45; }

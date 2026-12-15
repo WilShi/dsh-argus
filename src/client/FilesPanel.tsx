@@ -407,6 +407,7 @@ export function FilesPanel({ t }: { t: T }) {
         <span>{list.length} {t('fsItems')}</span>
         {sel.size > 0 ? <span>{t('selectedN').replace('{n}', String(sel.size))} · {fmtSize(selSize)}</span> : null}
         <span className="p-mono">{cwd}</span>
+        <span>{compact ? t('compact') : t('comfort')}</span>
       </div>
       {lightbox ? (
         <div className="p-lightbox" onClick={() => setLightbox(null)}><img src={lightbox} alt={previewName} /></div>
