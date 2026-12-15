@@ -212,6 +212,7 @@ export const zh: Record<string, string> = {
   fsItemsN: '共 {n} 项',
   fsReadonly: '只读',
   fsSpaceHint: '空格 预览/简介',
+  fsHidden: '隐藏文件',
 }
 
 export const en: Record<string, string> = {
@@ -427,4 +428,5 @@ export const en: Record<string, string> = {
   fsItemsN: '{n} items',
   fsReadonly: 'Read-only',
   fsSpaceHint: 'Space preview/info',
+  fsHidden: 'Hidden',
 }

@@ -58,7 +58,8 @@ export function FilesPanel({ t }: { t: T }) {
   const [confirm, setConfirm] = useState<{ nonces: string[]; summary: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [addr, setAddr] = useState(cwd)
-  const [favorites, setFavorites] = useState<string[]>(loadLS('fav', []))
+  const [favorites, setFavorites] = useState<string[]>([...new Set<string>(loadLS('fav', []))])
+  const [showHidden, setShowHidden] = useState<boolean>(loadLS('hidden', false))
   const [recent, setRecent] = useState<string[]>(loadLS('recent', []))
   const [split, setSplit] = useState<number>(loadLS('split', 420))
   const [renaming, setRenaming] = useState<string | null>(null)
@@ -303,6 +304,7 @@ export function FilesPanel({ t }: { t: T }) {
           <button className={compact ? '' : 'on'} onClick={() => { setCompact(false); saveLS('compact', false) }}>{t('comfort')}</button>
           <button className={compact ? 'on' : ''} onClick={() => { setCompact(true); saveLS('compact', true) }}>{t('compact')}</button>
         </span>
+        <button className={'p-btn' + (showHidden ? ' primary' : '')} onClick={() => { setShowHidden(!showHidden); saveLS('hidden', !showHidden) }}>{t('fsHidden')}</button>
         <span className="p-seg">
           <button className={view === 'list' ? 'on' : ''} onClick={() => { setView('list'); saveLS('view', 'list') }}>{t('fsViewList')}</button>
           <button className={view === 'grid' ? 'on' : ''} onClick={() => { setView('grid'); saveLS('view', 'grid') }}>{t('fsGrid')}</button>
