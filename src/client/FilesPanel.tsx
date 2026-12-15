@@ -46,6 +46,7 @@ export function FilesPanel({ t }: { t: T }) {
   const [hits, setHits] = useState<Entry[] | null>(null)
   const [query, setQuery] = useState('')
   const [view, setView] = useState<'list' | 'columns' | 'gallery'>(loadLS('view', 'list'))
+  const [compact, setCompact] = useState<boolean>(loadLS('compact', false))
   const [cols, setCols] = useState<{ path: string; entries: Entry[]; sel: string | null }[]>([])
   const [sel, setSel] = useState<Set<string>>(new Set())
   const [cursor, setCursor] = useState(0)
@@ -266,7 +267,7 @@ export function FilesPanel({ t }: { t: T }) {
   }
 
   return (
-    <div className="p-panel">
+    <div className={'p-panel' + (compact ? ' compact' : '')}>
       <div className="p-head">
         <h1><FilesIcon /> {t('fsTitle')}</h1>
         <span className="sp" />
@@ -279,6 +280,10 @@ export function FilesPanel({ t }: { t: T }) {
         <button className="p-btn mini" onClick={() => void load(addr)}>{t('fsGo')}</button>
         <span className="p-search" style={{ flex: '0 0 180px' }}>⌕<input ref={searchRef} list="pulse-recent-q" placeholder={t('fsSearchPlaceholder')} value={query} onChange={e => setQuery(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void doSearch() }} /></span>
         <span className="sp" />
+        <span className="p-seg">
+          <button className={compact ? '' : 'on'} onClick={() => { setCompact(false); saveLS('compact', false) }}>{t('comfort')}</button>
+          <button className={compact ? 'on' : ''} onClick={() => { setCompact(true); saveLS('compact', true) }}>{t('compact')}</button>
+        </span>
         <span className="p-seg">
           <button className={view === 'list' ? 'on' : ''} onClick={() => { setView('list'); saveLS('view', 'list') }}>{t('fsViewList')}</button>
           <button className={view === 'columns' ? 'on' : ''} onClick={() => { setView('columns'); saveLS('view', 'columns') }}>{t('fsViewColumns')}</button>

@@ -132,3 +132,23 @@ tr:hover .p-rowacts, tr.cur .p-rowacts { opacity: 1; }
 .p-lightbox { position: fixed; inset: 0; z-index: 1200; background: rgba(15,17,21,0.82); display: flex; align-items: center; justify-content: center; cursor: zoom-out; }
 .p-lightbox img { max-width: 92vw; max-height: 92vh; border-radius: 10px; box-shadow: 0 24px 80px -20px rgba(0,0,0,0.6); }
 @media (prefers-reduced-motion: reduce) { .p-panel *, .p-panel *::after, .p-panel *::before { animation: none !important; transition: none !important; } }
+.p-panel.compact { font-size: 12px; }
+.p-panel.compact .p-table td { padding: 3px 8px; }
+.p-panel.compact .p-table th { padding: 4px 8px; }
+.p-panel.compact .p-card { padding: 9px 12px; border-radius: 10px; }
+.p-panel.compact .p-bento { gap: 8px; padding: 10px 16px; }
+.p-panel.compact .p-big { font-size: 24px; }
+.p-panel.compact .p-gaugerow svg { width: 68px; height: 68px; }
+.p-panel.compact .p-cores { height: 22px; margin-top: 6px; }
+.p-panel.compact .p-spark { height: 30px; }
+.p-panel.compact .p-head { height: 42px; }
+.p-panel.compact .p-cmdbar { margin: 8px 16px 0; padding: 4px 8px; }
+.p-panel.compact .p-tabs { padding: 6px 16px 0; }
+.p-panel.compact .p-tab { padding: 5px 10px; font-size: 12px; }
+.p-panel.compact .p-toolbar { padding: 6px 16px; }
+.p-panel.compact .p-explorer { padding: 6px 16px 8px; }
+.p-panel.compact .p-place { padding: 3px 8px; font-size: 11.5px; }
+.p-panel.compact .p-colitem { padding: 2px 8px; font-size: 11.5px; }
+.p-panel.compact .p-status { padding: 4px 16px; }
+.p-panel.compact .p-btn { height: 24px; }
+.p-panel.compact .p-btn.mini { height: 19px; font-size: 10.5px; }

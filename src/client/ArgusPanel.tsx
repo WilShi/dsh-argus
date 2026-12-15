@@ -160,7 +160,7 @@ export function ArgusPanel({ t }: { t: T }) {
   const memSeries = series?.series?.memory?.mean ?? []
 
   return (
-    <div className="p-panel">
+    <div className={'p-panel' + (compact ? ' compact' : '')}>
       <div className="p-head">
         <h1><ArgusIcon /> {t('title')}</h1>
         <span className={'p-badge' + (ov ? '' : ' warn')}>{ov ? t('engineOk') : t('engineOffline')}</span>
