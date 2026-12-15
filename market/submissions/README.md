@@ -9,7 +9,7 @@ Prepared submission payloads and their status. See the root README for what the 
 | awesome-dsh-plugin/awesome-dsh-plugin (human review) | awesome-dsh-plugin.yml | **PR #22864** repointed 2026-12-15 to data/plugins/WilShi__dsh-syspulse.yml (native pivot); check + Submission gate SUCCESS after repoint; awaiting maintainer merge |
 | dshplugin/dsh-plugin-hub (dsh-plugin.org, issue form + human review) | dsh-plugin-hub-issue.md | **accepted** — issue #1099 closed COMPLETED by maintainer (2026-12-13): listing requirements met, auto-indexed next scan on dsh-plugin.org; in-app Hub needs npm package (published) |
 | bruc3van/awesome-dsh-plugin-pro (self-showcase) | — | not eligible yet: CI requires star > 10 |
-| npm registry | **dsh-syspulse@0.9.0 published 2026-12-16** (web-auth approved; registry security processing for first binary-bearing publish); legacy dsh-argus@0.4.0 deprecation pending auth | index source: npm 0.9.0 (validated) |
+| npm registry | **dsh-syspulse@0.9.0 published 2026-12-16** (web-auth approved; registry propagation confirmed 2026-12-16); legacy dsh-argus@0.4.0 deprecated 2026-12-16 pointing to dsh-syspulse | index source: npm 0.9.0 (validated) |
 | Self-published index | ../index.json | live at raw.githubusercontent.com (Discover source) |
 | Upstream Stage 2 proposal (Ray-lea/Argus) | issue text | issue #482 opened (headless engine + local UI channel); awaiting maintainer response |
 
