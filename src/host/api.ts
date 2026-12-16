@@ -11,6 +11,7 @@ export interface ApiDeps {
   getStatus: () => Promise<any>
   ops: { propose: (body: any) => Promise<any>; confirm: (nonce: string) => Promise<any> }
   fs: { propose: (body: any) => Promise<any>; confirm: (nonce: string) => Promise<any> }
+  sys: { propose: (body: any) => Promise<any>; confirm: (nonce: string) => Promise<any> }
 }
 
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1'])
@@ -97,6 +98,14 @@ export function createApiHandler(deps: ApiDeps) {
           }
           case '/api/fs/zip': return sendJson(res, 200, zipList(q.get('path') ?? ''))
           case '/api/fs/zipentry': return sendJson(res, 200, zipEntry(q.get('path') ?? '', q.get('entry') ?? ''))
+          case '/api/sys/memory': return sendJson(res, 200, await deps.bridge.call('memory_detail'))
+          case '/api/sys/gpus': return sendJson(res, 200, await deps.bridge.call('gpus'))
+          case '/api/sys/battery': return sendJson(res, 200, await deps.bridge.call('battery'))
+          case '/api/sys/drives': return sendJson(res, 200, await deps.bridge.call('drives'))
+          case '/api/sys/disk': return sendJson(res, 200, await deps.bridge.call('disk_detail', { path: q.get('path') ?? '/' }))
+          case '/api/process/extra': return sendJson(res, 200, await deps.bridge.call('process_extra', { pid: clampInt(q.get('pid'), 0, 0, 4_194_304) }))
+          case '/api/fs/diff': return sendJson(res, 200, await deps.bridge.call('dir_diff', { a: q.get('a') ?? '', b: q.get('b') ?? '' }))
+          case '/api/fs/search2': return sendJson(res, 200, await deps.bridge.call('fs_search2', { root: q.get('root') ?? '', query: q.get('query') ?? '', kind: q.get('kind') ?? undefined, minSize: q.get('minSize') ? Number(q.get('minSize')) : undefined, maxSize: q.get('maxSize') ? Number(q.get('maxSize')) : undefined, sinceDays: q.get('sinceDays') ? Number(q.get('sinceDays')) : undefined, regex: q.get('regex') === '1', limit: clampInt(q.get('limit'), 200, 1, 500) }))
           case '/api/fs/office': return sendJson(res, 200, await officePreview(q.get('path') ?? ''))
           case '/api/fs/tar': return sendJson(res, 200, tarList(q.get('path') ?? ''))
           case '/api/fs/tarentry': return sendJson(res, 200, tarEntry(q.get('path') ?? '', q.get('entry') ?? ''))
@@ -110,6 +119,8 @@ export function createApiHandler(deps: ApiDeps) {
           case '/api/operations/confirm': return sendJson(res, 200, await deps.ops.confirm(String(body.nonce ?? '')))
           case '/api/fs/propose': return sendJson(res, 200, await deps.fs.propose(body))
           case '/api/fs/confirm': return sendJson(res, 200, await deps.fs.confirm(String(body.nonce ?? '')))
+          case '/api/sys/propose': return sendJson(res, 200, await deps.sys.propose(body))
+          case '/api/sys/confirm': return sendJson(res, 200, await deps.sys.confirm(String(body.nonce ?? '')))
           default: return sendJson(res, 404, { error: { code: 'not-found', message: 'unknown route ' + route } })
         }
       }

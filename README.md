@@ -49,6 +49,15 @@ the matching engine binary ships inside the package.
 | CI windows-latest | real-engine E2E green (kill/priority/refusals) |
 | CI ubuntu-latest | unit + integration green |
 
+## DSH compatibility
+
+`engines.dsh: >=0.2.0-0 <0.4.0-0` — tested on DSH 0.2.2-rc.5 and 0.3.0-rc.2.
+
+DSH 0.3 calls the client bundle's `meta` registration field as a
+`ClientModuleMetaFactory` (`() => ClientModuleMeta`); 0.2.2 ignores it. Since
+0.10.0 the bundle registers `meta: () => ({})` (the panel styles are still
+installed by the client factory), so both lines load without console errors.
+
 ## Architecture
 
 `engine/` Rust crate (sysinfo + per-OS APIs: PDH/NtQuery/OpenProcess/EcoQoS on

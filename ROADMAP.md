@@ -14,7 +14,13 @@
 - Gated mutations through the same propose→nonce→confirm chain
 - Verified: mac GUI (list/preview/columns/gallery/create+trash gate); unit fs tests
 
-## 0.9.0 — polish & docs (next)
+## 0.10.0 — DSH 0.3.0 client meta contract (done, verified)
+- Client bundle registers `meta: () => ({})` (0.3 `ClientModuleMetaFactory`) instead of `meta: {}`;
+  fixes the 0.3.0 console error `record.meta is not a function`; 0.2.2 ignores `meta`.
+- Verified on DSH 0.3.0-rc.2 (isolated DSH_HOME; listPlugins active; console clean; both panels)
+  and 0.2.2-rc.5.
+
+## 0.9.0 — polish & docs (done)
 - Coverage matrix doc (docs/COVERAGE.md); soak/long-run history check
 - Optional: Windows SMART health via IOCTL; per-adapter sparklines; search index caching
 - Publish dsh-syspulse to npm + marketplace index repoint + deprecate dsh-argus

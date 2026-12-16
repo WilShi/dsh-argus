@@ -58,11 +58,31 @@ export function FilesPanel({ t }: { t: T }) {
   const [rendered, setRendered] = useState(true)
   const [err, setErr] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-  const [confirm, setConfirm] = useState<{ nonces: string[]; summary: string; op?: string } | null>(null)
+  const [confirm, setConfirm] = useState<{ nonces: string[]; summary: string; op?: string; meta?: any } | null>(null)
   const [busy, setBusy] = useState(false)
   const [addr, setAddr] = useState(cwd)
   const [favorites, setFavorites] = useState<string[]>([...new Set<string>(loadLS('fav', []))])
   const [showHidden, setShowHidden] = useState<boolean>(loadLS('hidden', false))
+  const [sortKey, setSortKey] = useState<'name' | 'size' | 'mtime' | 'kind'>('name')
+  const [sortDir, setSortDir] = useState<1 | -1>(1)
+  const [groupBy, setGroupBy] = useState<'none' | 'kind'>('none')
+  const [foldersFirst, setFoldersFirst] = useState(true)
+  const [hist, setHist] = useState<string[]>([])
+  const [histIdx, setHistIdx] = useState(-1)
+  const [clip, setClip] = useState<{ op: 'copy' | 'cut'; paths: string[] } | null>(null)
+  const [undoStack, setUndoStack] = useState<{ label: string; reverse: any }[]>([])
+  const [sideCollapsed, setSideCollapsed] = useState<boolean>(loadLS('sideCollapsed', false))
+  const [sideWidth, setSideWidth] = useState<number>(loadLS('sideWidth', 168))
+  const [iconSize, setIconSize] = useState<number>(loadLS('iconSize', 112))
+  const [jumpOpen, setJumpOpen] = useState(false)
+  const [drives, setDrives] = useState<any[]>([])
+  const [recentFiles, setRecentFiles] = useState<string[]>(loadLS('recentFiles', []))
+  const [home, setHome] = useState(false)
+  const [fltKind, setFltKind] = useState('')
+  const [fltMin, setFltMin] = useState('')
+  const [fltDays, setFltDays] = useState('')
+  const [fltRegex, setFltRegex] = useState(false)
+  const [showFilters, setShowFilters] = useState(false)
   const visible = (es: Entry[]) => (showHidden ? es : es.filter(e => !e.name.startsWith('.')))
   const [recent, setRecent] = useState<string[]>(loadLS('recent', []))
   const [split, setSplit] = useState<number>(loadLS('split', 520))
@@ -81,13 +101,20 @@ export function FilesPanel({ t }: { t: T }) {
   const addrRef = useRef<HTMLInputElement>(null)
   const dragRef = useRef<{ x: number; w: number } | null>(null)
 
-  const load = useCallback(async (path: string) => {
+  const load = useCallback(async (path: string, pushHist = true) => {
     try {
       const v = await get('/fs/list', { path })
       setEntries(v?.entries ?? [])
-      setCwd(path); setAddr(path); setHits(null); setSel(new Set()); setCursor(0)
+      setCwd(path); setAddr(path); setHits(null); setSel(new Set()); setCursor(0); setHome(false)
+      if (pushHist) { setHist(h => [...h.slice(0, histIdx + 1), path]); setHistIdx(i => i + 1) }
+      const mem = loadLS('folderMem', {}) as Record<string, any>
+      const m = mem[path]
+      if (m) { setSortKey(m.sortKey ?? 'name'); setSortDir(m.sortDir ?? 1); setGroupBy(m.groupBy ?? 'none'); setView(m.view ?? 'list') }
       setRecent(r => { const n = [path, ...r.filter(x => x !== path)].slice(0, 8); saveLS('recent', n); return n })
       saveLS('cwd', path)
+      const mem2 = loadLS('folderMem', {}) as Record<string, any>
+      mem2[path] = { sortKey, sortDir, groupBy, view }
+      saveLS('folderMem', mem2)
       setErr(null)
     } catch (e) {
       const msg = errorMessage(e)
@@ -102,7 +129,23 @@ export function FilesPanel({ t }: { t: T }) {
       const saved = loadLS('cwd', null)
       void load(saved ?? p.home)
     }).catch(() => void load(cwd))
+    void get('/sys/drives').then(v => setDrives(v?.drives ?? [])).catch(() => undefined)
   }, [])
+  const goBack = () => { if (histIdx > 0) { const i = histIdx - 1; setHistIdx(i); void load(hist[i], false) } }
+  const goFwd = () => { if (histIdx < hist.length - 1) { const i = histIdx + 1; setHistIdx(i); void load(hist[i], false) } }
+  const pasteClip = async () => {
+    if (!clip || clip.paths.length === 0) return
+    const bodies = clip.paths.map(p => ({ op: clip.op === 'copy' ? 'copy' : 'move', from: p, to: joinPath(cwd, p.split(/[\\/]/).pop() ?? '') }))
+    await proposeFsMany(bodies, (clip.op === 'copy' ? t('fsCopyTo') : t('fsMoveTo')) + ' × ' + bodies.length)
+    if (clip.op === 'cut') setClip(null)
+  }
+  const pushUndo = (label: string, reverse: any) => setUndoStack(u => [...u.slice(-19), { label, reverse }])
+  const doUndo = async () => {
+    const last = undoStack[undoStack.length - 1]
+    if (!last) return
+    setUndoStack(u => u.slice(0, -1))
+    await proposeFs(last.reverse)
+  }
   useEffect(() => {
     if (view !== 'columns') return
     void get('/fs/list', { path: cwd }).then(v => setCols([{ path: cwd, entries: v?.entries ?? [], sel: null }])).catch(() => setCols([]))
@@ -111,6 +154,7 @@ export function FilesPanel({ t }: { t: T }) {
   const openEntry = useCallback(async (e: Entry) => {
     if (e.isDir) { void load(e.path); return }
     setPreviewName(e.name)
+    setRecentFiles(r => { const n = [e.path, ...r.filter(x => x !== e.path)].slice(0, 12); saveLS('recentFiles', n); return n })
     const kind = detectKind(e.name)
     if (kind === 'zip') {
       try { setPreview({ kind: 'zip', entries: (await get('/fs/zip', { path: e.path })).entries, zipPath: e.path }) } catch (er) { setErr(errorMessage(er)) }
@@ -163,11 +207,11 @@ export function FilesPanel({ t }: { t: T }) {
   const doSearch = useCallback(async () => {
     if (query.trim().length < 2) { setHits(null); return }
     try {
-      const v = await get('/fs/search', { query: query.trim(), root: cwd, limit: 200 })
+      const v = await get('/fs/search2', { query: query.trim(), root: cwd, limit: 200, kind: fltKind || undefined, minSize: fltMin ? Number(fltMin) * 1048576 : undefined, sinceDays: fltDays ? Number(fltDays) : undefined, regex: fltRegex ? 1 : undefined })
       setHits(v?.hits ?? []); setErr(null)
       setRecentQ(r => { const n = [query.trim(), ...r.filter(x => x !== query.trim())].slice(0, 6); saveLS('rq', n); return n })
     } catch (e) { setErr(errorMessage(e)) }
-  }, [query, cwd])
+  }, [query, cwd, fltKind, fltMin, fltDays, fltRegex])
 
   const friendly = (e: unknown): string => {
     const msg = errorMessage(e)
@@ -180,7 +224,7 @@ export function FilesPanel({ t }: { t: T }) {
   }
   const proposeFs = async (body: any) => {
     setBusy(true); setErr(null)
-    try { const p = await post('/fs/propose', body); setConfirm({ nonces: [p.nonce], summary: p.summary, op: body.op }) }
+    try { const p = await post('/fs/propose', body); setConfirm({ nonces: [p.nonce], summary: p.summary, op: body.op, meta: body }) }
     catch (e) { setErr(friendly(e)) }
     finally { setBusy(false) }
   }
@@ -189,7 +233,7 @@ export function FilesPanel({ t }: { t: T }) {
     try {
       const nonces: string[] = []
       for (const b of bodies) { const p = await post('/fs/propose', b); nonces.push(p.nonce) }
-      setConfirm({ nonces, summary })
+      setConfirm({ nonces, summary, op: bodies[0]?.op, meta: bodies })
     } catch (e) { setErr(friendly(e)) }
     finally { setBusy(false) }
   }
@@ -198,6 +242,13 @@ export function FilesPanel({ t }: { t: T }) {
     setBusy(true)
     try {
       for (const n of confirm.nonces) await post('/fs/confirm', { nonce: n })
+      const metas = Array.isArray(confirm.meta) ? confirm.meta : [confirm.meta]
+      for (const m of metas) {
+        if (!m) continue
+        if (m.op === 'rename' || m.op === 'move') pushUndo(m.op, { op: m.op === 'rename' ? 'rename' : 'move', from: m.to, to: m.from })
+        else if (m.op === 'copy') pushUndo('copy', { op: 'delete', paths: [m.to] })
+        else if (m.op === 'mkdir') pushUndo('mkdir', { op: 'delete', paths: [m.path] })
+      }
       setNotice(confirm.op === 'open' ? t('fsOpenedSystem') : confirm.op === 'reveal' ? t('fsRevealed') : t('fsDone')); setConfirm(null); setSel(new Set()); setMoveTarget(null); setNewFolder(false); setRenaming(null); await load(cwd)
     }
     catch (e) { setErr(friendly(e)); setConfirm(null) }
@@ -227,6 +278,18 @@ export function FilesPanel({ t }: { t: T }) {
         } else void openEntry(entry)
       }
       if (e.key === 'Backspace') { e.preventDefault(); void load(parentOf(cwd)) }
+      if (e.key === 'F2' && list[cursor]) { setRenaming(list[cursor].path); setRenameVal(list[cursor].name) }
+      if ((e.metaKey || e.ctrlKey) && e.key === 'n') { e.preventDefault(); setNewFolder(true) }
+      if ((e.metaKey || e.ctrlKey) && e.key === 'f') { e.preventDefault(); searchRef.current?.focus() }
+      if ((e.metaKey || e.ctrlKey) && e.key === 'b') { e.preventDefault(); setSideCollapsed(c => { saveLS('sideCollapsed', !c); return !c }) }
+      if ((e.metaKey || e.ctrlKey) && e.key === 'z') { e.preventDefault(); void doUndo() }
+      if ((e.metaKey || e.ctrlKey) && e.key === 'c' && sel.size) { setClip({ op: 'copy', paths: [...sel] }); setNotice(t('fsCopiedClip')) }
+      if ((e.metaKey || e.ctrlKey) && e.key === 'x' && sel.size) { setClip({ op: 'cut', paths: [...sel] }); setNotice(t('fsCutClip')) }
+      if ((e.metaKey || e.ctrlKey) && e.key === 'v') { e.preventDefault(); void pasteClip() }
+      if (e.key === 'Delete' && sel.size) { void proposeFs({ op: 'trash', paths: [...sel] }) }
+      if (e.altKey && e.key === 'ArrowLeft') { e.preventDefault(); goBack() }
+      if (e.altKey && e.key === 'ArrowRight') { e.preventDefault(); goFwd() }
+      if ((e.metaKey || e.ctrlKey) && ['1', '2', '3', '4'].includes(e.key)) { e.preventDefault(); const v = (['list', 'grid', 'columns', 'gallery'] as const)[Number(e.key) - 1]; setView(v); saveLS('view', v) }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -259,7 +322,26 @@ export function FilesPanel({ t }: { t: T }) {
     window.addEventListener('mousemove', move); window.addEventListener('mouseup', up)
   }
 
-  const list = visible(hits ?? entries)
+  const sorted = useMemo(() => {
+    const es = visible(hits ?? entries)
+    const cmp = (a: Entry, b: Entry) => {
+      if (foldersFirst && a.isDir !== b.isDir) return a.isDir ? -1 : 1
+      let r = 0
+      if (sortKey === 'name') r = a.name.localeCompare(b.name)
+      else if (sortKey === 'size') r = a.size - b.size
+      else if (sortKey === 'mtime') r = a.mtimeSecs - b.mtimeSecs
+      else r = (a.isDir ? '0' : a.ext || 'zzz').localeCompare(b.isDir ? '0' : b.ext || 'zzz') || a.name.localeCompare(b.name)
+      return r * sortDir
+    }
+    const out = [...es].sort(cmp)
+    if (groupBy === 'kind') {
+      const buckets: Record<string, Entry[]> = {}
+      for (const e of out) { const g = e.isDir ? t('fsFolder') : (kindClass(e) || 'file'); (buckets[g] = buckets[g] ?? []).push(e) }
+      return Object.entries(buckets).flatMap(([g, ls]) => [{ name: g, path: '__group__' + g, isDir: false, size: 0, mtimeSecs: 0, ext: '', grp: g } as any, ...ls])
+    }
+    return out
+  }, [entries, hits, showHidden, sortKey, sortDir, groupBy, foldersFirst])
+  const list = sorted
   const selEntries = entries.filter(e => sel.has(e.path))
   const selSize = selEntries.reduce((a, e) => a + (e.isDir ? 0 : e.size), 0)
   const crumbs = cwd.split(/[\\/]/).filter(Boolean)
@@ -389,7 +471,11 @@ export function FilesPanel({ t }: { t: T }) {
         <button className="p-btn" onClick={() => void load(cwd)}>{t('refresh')}</button>
       </div>
       <div className="p-cmdbar">
+        <button className="p-btn mini" disabled={histIdx <= 0} onClick={goBack}>←</button>
+        <button className="p-btn mini" disabled={histIdx >= hist.length - 1} onClick={goFwd}>→</button>
         <button className="p-btn mini" onClick={() => void load(parentOf(cwd))}>↑</button>
+        <button className={'p-btn mini' + (home ? ' primary' : '')} onClick={() => { setHome(true); setHits(null) }}>⌂</button>
+        <button className="p-btn mini" onClick={() => setJumpOpen(true)}>›</button>
         <input ref={addrRef} className="p-addr" value={addr} onChange={e => setAddr(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void load(addr) }} />
         <button className="p-btn mini" onClick={() => void load(addr)}>{t('fsGo')}</button>
         <span className="p-search" style={{ flex: '0 0 180px' }}>⌕<input ref={searchRef} list="pulse-recent-q" placeholder={t('fsSearchPlaceholder')} value={query} onChange={e => setQuery(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void doSearch() }} /></span>
@@ -399,6 +485,17 @@ export function FilesPanel({ t }: { t: T }) {
           <button className={compact ? 'on' : ''} onClick={() => { setCompact(true); saveLS('compact', true) }}>{t('compact')}</button>
         </span>
         <button className={'p-btn' + (showHidden ? ' primary' : '')} onClick={() => { setShowHidden(!showHidden); saveLS('hidden', !showHidden) }}>{t('fsHidden')}</button>
+        <button className={'p-btn' + (showFilters ? ' primary' : '')} onClick={() => setShowFilters(!showFilters)}>{t('fsFilters')}</button>
+        {clip ? <button className="p-btn mini primary" onClick={() => void pasteClip()}>{t('fsPaste')} ({clip.paths.length})</button> : null}
+        {undoStack.length ? <button className="p-btn mini" onClick={() => void doUndo()}>{t('fsUndo')}</button> : null}
+        <select className="p-select" style={{ height: 24, fontSize: 11 }} value={sortKey} onChange={e => setSortKey(e.target.value as any)}>
+          <option value="name">{t('fsName')}</option><option value="size">{t('size')}</option><option value="mtime">{t('fsModified')}</option><option value="kind">{t('fsInfo')}</option>
+        </select>
+        <button className="p-btn mini" onClick={() => setSortDir(d => (d === 1 ? -1 : 1))}>{sortDir === 1 ? '↑' : '↓'}</button>
+        <span className="p-seg">
+          <button className={groupBy === 'none' ? 'on' : ''} onClick={() => setGroupBy('none')}>{t('flat')}</button>
+          <button className={groupBy === 'kind' ? 'on' : ''} onClick={() => setGroupBy('kind')}>{t('grp')}</button>
+        </span>
         <span className="p-seg">
           <button className={view === 'list' ? 'on' : ''} onClick={() => { setView('list'); saveLS('view', 'list') }}>{t('fsViewList')}</button>
           <button className={view === 'grid' ? 'on' : ''} onClick={() => { setView('grid'); saveLS('view', 'grid') }}>{t('fsGrid')}</button>
@@ -408,6 +505,17 @@ export function FilesPanel({ t }: { t: T }) {
       </div>
       {err ? <div className="p-error">{err}</div> : null}
       {notice ? <div className="p-success">{notice}</div> : null}
+      {showFilters ? (
+        <div className="p-batch">
+          <select className="p-select" style={{ height: 22, fontSize: 11 }} value={fltKind} onChange={e => setFltKind(e.target.value)}>
+            <option value="">{t('fsAllKinds')}</option><option value="dir">{t('fsFolder')}</option><option value="image">image</option><option value="video">video</option><option value="audio">audio</option><option value="doc">doc</option><option value="archive">archive</option><option value="code">code</option>
+          </select>
+          <input className="p-addr" style={{ flex: '0 0 90px', height: 22, fontSize: 11 }} placeholder={t('fsMinSize')} value={fltMin} onChange={e => setFltMin(e.target.value)} />
+          <input className="p-addr" style={{ flex: '0 0 90px', height: 22, fontSize: 11 }} placeholder={t('fsWithinDays')} value={fltDays} onChange={e => setFltDays(e.target.value)} />
+          <label className="p-note" style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}><input type="checkbox" className="p-check" checked={fltRegex} onChange={e => setFltRegex(e.target.checked)} />regex</label>
+          <button className="p-btn mini primary" onClick={() => void doSearch()}>{t('apply')}</button>
+        </div>
+      ) : null}
       <div className="p-crumbs">
         {crumbs.map((c, i) => (
           <span key={i}>
@@ -437,8 +545,35 @@ export function FilesPanel({ t }: { t: T }) {
           <button className="p-btn mini primary" disabled={busy || !moveVal || selEntries.length === 0} onClick={() => { void proposeFsMany(selEntries.map(e => ({ op: moveTarget, from: e.path, to: joinPath(moveVal, e.name) })), (moveTarget === 'copy' ? t('fsCopyTo') : t('fsMoveTo')) + ' × ' + selEntries.length + ': ' + selEntries.map(e => e.name).join(', ')) }}>{t('confirm')}</button>
           <button className="p-btn mini" onClick={() => setMoveTarget(null)}>{t('cancel')}</button></div>
       ) : null}
-      <div className="p-explorer">
-        <div className="p-places">
+      {home ? (
+        <div className="p-scroll" style={{ padding: '14px 20px', display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div className="p-card">
+            <div className="p-lab">{t('fsFavorites')}</div>
+            <div className="p-grid">{favorites.map(f => <button key={f} className="p-gtile file" onClick={() => void load(f)}><span className="p-gicon p-kind dir"><GridIcon kind="dir" /></span><span className="p-gname">{f.split(/[\\/]/).pop()}</span></button>)}
+              <button className="p-gtile file" onClick={() => { const n = [...favorites.filter(x => x !== cwd), cwd]; setFavorites(n); saveLS('fav', n) }}><span className="p-gicon">+</span><span className="p-gname">{t('fsAddFav')}</span></button>
+            </div>
+          </div>
+          <div className="p-card">
+            <div className="p-lab">{t('fsDrives')}</div>
+            <div className="p-grid">{drives.map(d => <button key={d.path} className="p-gtile file" onClick={() => void load(d.path)}><span className="p-gicon p-kind dir"><GridIcon kind="dir" /></span><span className="p-gname">{d.name}</span></button>)}</div>
+          </div>
+          <div className="p-card">
+            <div className="p-lab">{t('fsRecentFiles')}</div>
+            {recentFiles.length === 0 ? <div className="p-note">{t('fsEmpty')}</div> : recentFiles.map(f => <div key={f}><button className="p-place" style={{ width: '100%' }} onClick={() => { const parent = f.split(/[\\/]/).slice(0, -1).join('/') || '/'; void load(parent).then(() => { const en = entries.find(x => x.path === f); if (en) void openEntry(en) }) }}>{f}</button></div>)}
+          </div>
+        </div>
+      ) : null}
+      {jumpOpen ? (
+        <div className="p-menu-mask" onClick={() => setJumpOpen(false)}>
+          <div className="p-menu" style={{ left: 240, top: 90 }} onClick={ev => ev.stopPropagation()}>
+            {places ? <button onClick={() => { setJumpOpen(false); void load(places.home) }}>{t('fsHome')}</button> : null}
+            {places ? ['desktop', 'documents', 'downloads'].map(k => <button key={k} onClick={() => { setJumpOpen(false); void load(places[k]) }}>{k[0].toUpperCase() + k.slice(1)}</button>) : null}
+            {drives.map(d => <button key={d.path} onClick={() => { setJumpOpen(false); void load(d.path) }}>{d.name}</button>)}
+          </div>
+        </div>
+      ) : null}
+      <div className="p-explorer" style={home ? { display: 'none' } : undefined}>
+        <div className="p-places" style={sideCollapsed ? { display: 'none' } : { flexBasis: sideWidth }}>
           <div className="p-lab">{t('fsPlaces')}</div>
           {places ? (
             <button className={'p-place' + (cwd === places.root ? ' on' : '')} onClick={() => void load(places.root)}>{t('fsRoot')}</button>
@@ -468,7 +603,7 @@ export function FilesPanel({ t }: { t: T }) {
               ))}
             </div>
           ) : view === 'grid' ? (
-            <div className="p-grid">
+            <div className="p-grid" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(' + iconSize + 'px, 1fr))' }} onWheel={e => { if (e.ctrlKey) { e.preventDefault(); setIconSize(s => { const n = Math.max(72, Math.min(220, s + (e.deltaY > 0 ? -12 : 12))); saveLS('iconSize', n); return n }) } }}>
               {list.map((e, i) => (
                 <button key={e.path} className={'p-gtile file' + (i === cursor ? ' cur' : '') + (sel.has(e.path) ? ' sel' : '')} onClick={() => setCursor(i)} onDoubleClick={() => void openEntry(e)}>
                   <span className={'p-gicon p-kind ' + kindClass(e)}><GridIcon kind={gridKind(e)} /></span>
@@ -490,6 +625,7 @@ export function FilesPanel({ t }: { t: T }) {
               <thead><tr><th style={{ width: 28 }}><input type="checkbox" className="p-check" checked={sel.size > 0 && sel.size === entries.length} onChange={e => setSel(e.target.checked ? new Set(entries.map(x => x.path)) : new Set())} /></th><th>{t('fsName')}</th><th className="n">{t('size')}</th><th className="n">{t('fsModified')}</th><th className="n">{t('actions')}</th></tr></thead>
               <tbody>
                 {list.map((e, i) => (
+                  e.grp ? <tr key={e.path}><td colSpan={5} className="p-lab" style={{ padding: '6px 8px', background: 'color-mix(in srgb, var(--dsw-alias-label-primary, #0f1115) 3%, transparent)' }}>{e.grp}</td></tr> :
                   <tr key={e.path} className={(sel.has(e.path) ? 'sel ' : '') + (i === cursor ? 'cur' : '')} onDoubleClick={() => { if (e.isDir) void load(e.path); else void proposeFs({ op: 'open', path: e.path }) }} onClick={() => { setCursor(i); if (e.isDir) void load(e.path); else void openEntry(e) }} onContextMenu={ev => { ev.preventDefault(); setCursor(i); setMenu({ x: ev.clientX, y: ev.clientY, entry: e }) }}>
                     <td><input type="checkbox" className="p-check" checked={sel.has(e.path)} onChange={ev => { const n = new Set(sel); if (ev.target.checked) n.add(e.path); else n.delete(e.path); setSel(n) }} /></td>
                     <td className="nm">

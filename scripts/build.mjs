@@ -63,6 +63,6 @@ const body = result.outputFiles[0].text
 const wrapped = '\nwindow.__ModuleLoader__.load({id:' + JSON.stringify(pkg.name) +
   ',factory:require=>{var module={exports:{}};var exports=module.exports;' +
   'Object.defineProperty(exports,Symbol.toStringTag,{value:"Module"});' +
-  body + '\nreturn module.exports;},meta:{}});\n'
+  body + '\nreturn module.exports;},meta:()=>({})});\n'
 await writeFile(join(root, 'lib/client.js'), wrapped)
 console.log('client bundle bytes:', wrapped.length)

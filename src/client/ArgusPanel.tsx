@@ -76,6 +76,17 @@ export function ArgusPanel({ t }: { t: T }) {
   const [busy, setBusy] = useState(false)
   const [alertOpen, setAlertOpen] = useState(true)
   const searchRef = useRef<HTMLInputElement>(null)
+  const [group, setGroup] = useState<'flat' | 'tree' | 'group'>('flat')
+  const [menu, setMenu] = useState<{ x: number; y: number; row: any } | null>(null)
+  const [extra, setExtra] = useState<any>(null)
+  const [svcFilter, setSvcFilter] = useState('')
+  const [memDetail, setMemDetail] = useState<any>(null)
+  const [gpuList, setGpuList] = useState<any[]>([])
+  const [batt, setBatt] = useState<any>(null)
+  const [diskInfo, setDiskInfo] = useState<any>(null)
+  const [customFrom, setCustomFrom] = useState('')
+  const [customTo, setCustomTo] = useState('')
+  const [follow, setFollow] = useState(true)
   const liveBuf = useRef<Record<string, number[]>>({ cpu: [], memory: [], diskRead: [], diskWrite: [], netRx: [], netTx: [] })
 
   const loadOverview = useCallback(async () => {
@@ -121,9 +132,28 @@ export function ArgusPanel({ t }: { t: T }) {
     void get('/startup').then(v => setStartup(v?.startup ?? [])).catch(() => setStartup([]))
   }, [tab])
   useEffect(() => {
+    void get('/sys/memory').then(setMemDetail).catch(() => undefined)
+    void get('/sys/gpus').then(v => setGpuList(v?.gpus ?? [])).catch(() => undefined)
+    void get('/sys/battery').then(setBatt).catch(() => undefined)
+  }, [])
+  useEffect(() => {
+    if (disk?.mount || disk?.name) void get('/sys/disk', { path: disk.mount ?? '/' }).then(setDiskInfo).catch(() => undefined)
+  }, [diskIdx, ov])
+  useEffect(() => {
+    if (detail?.pid) void get('/process/extra', { pid: detail.pid }).then(setExtra).catch(() => setExtra(null))
+    else setExtra(null)
+  }, [detail])
+  useEffect(() => {
+    if (tab !== 'history' || !follow) return
+    const id = setInterval(() => {
+      void get('/history', { keys: keys.join(','), minutes: range, points: 90 }).then(setSeries).catch(() => undefined)
+    }, 10000)
+    return () => clearInterval(id)
+  }, [tab, follow, keys, range])
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === '/' && !(e.target instanceof HTMLInputElement)) { e.preventDefault(); searchRef.current?.focus() }
-      if (e.key === 'Escape') { setConfirm(null); setDetail(null) }
+      if (e.key === 'Escape') { setMenu(null); setConfirm(null); setDetail(null) }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -134,6 +164,13 @@ export function ArgusPanel({ t }: { t: T }) {
     return () => clearTimeout(id)
   }, [notice])
 
+  const proposeSys = async (body: any) => {
+    setBusy(true); setErr(null)
+    try { const p = await post('/sys/propose', body); setConfirm({ nonces: [p.nonce], summary: p.summary }) }
+    catch (e) { setErr(errorMessage(e)) }
+    finally { setBusy(false) }
+  }
+  const copyText = (s: string) => { void navigator.clipboard?.writeText(s); setNotice(t('pvCopied')) }
   const proposeMany = async (bodies: any[], summary: string) => {
     setBusy(true); setErr(null)
     try {
@@ -154,14 +191,28 @@ export function ArgusPanel({ t }: { t: T }) {
     finally { setBusy(false) }
   }
 
+  const groupOf = (r: any): string => {
+    const exe = String(r.exe ?? '')
+    if (navigator.platform.includes('Win')) return exe.startsWith('C:\\Windows') ? t('grpSystem') : t('grpApp')
+    if (exe.startsWith('/Applications') || exe.startsWith('/System/Applications')) return t('grpApp')
+    if (exe.startsWith('/System') || exe.startsWith('/usr/libexec') || exe.startsWith('/usr/sbin')) return t('grpSystem')
+    return t('grpBackground')
+  }
   const treeRows = useMemo(() => {
+    if (group === 'group') {
+      const buckets: Record<string, any[]> = {}
+      for (const r of rows) { const g = groupOf(r); (buckets[g] = buckets[g] ?? []).push(r) }
+      const out: any[] = []
+      for (const g of [t('grpApp'), t('grpBackground'), t('grpSystem')]) for (const r of buckets[g] ?? []) out.push({ ...r, depth: 0, grp: g })
+      return out
+    }
     if (!tree) return rows.map(r => ({ ...r, depth: 0 }))
     const byPid = new Map(rows.map(r => [r.pid, r]))
     const out: any[] = []
     const walk = (r: any, depth: number) => { out.push({ ...r, depth }); rows.filter(c => c.parentPid === r.pid && byPid.has(c.pid)).forEach(c => walk(c, depth + 1)) }
     rows.filter(r => !byPid.has(r.parentPid)).forEach(r => walk(r, 0))
     return out
-  }, [rows, tree])
+  }, [rows, tree, group])
 
   const leaks: any[] = ov?.suspectedLeaks ?? []
   const disks: any[] = ov?.disks ?? []
@@ -240,13 +291,18 @@ export function ArgusPanel({ t }: { t: T }) {
                   <div className="p-legend"><span>swap <b>{fmt((ov?.memory?.swapUsedMiB ?? 0) / 1024, 1)}</b> / {fmt((ov?.memory?.swapTotalMiB ?? 0) / 1024, 1)} GiB</span></div>
                 </>
               ) : null}
-              <div className="p-chips"><span className="p-chip"><b>{fmt((ov?.memory?.availableMiB ?? 0) / 1024, 1)}</b> GiB {t('available')}</span></div>
+              <div className="p-chips">
+                <span className="p-chip"><b>{fmt((ov?.memory?.availableMiB ?? 0) / 1024, 1)}</b> GiB {t('available')}</span>
+                {memDetail?.cached != null ? <span className="p-chip"><b>{fmt(memDetail.cached / 1073741824, 1)}</b> GiB {t('cached')}</span> : null}
+                {memDetail?.compressed != null ? <span className="p-chip"><b>{fmt(memDetail.compressed / 1073741824, 1)}</b> GiB {t('compressed')}</span> : null}
+                {memDetail?.wired != null ? <span className="p-chip"><b>{fmt(memDetail.wired / 1073741824, 1)}</b> GiB {t('wired')}</span> : null}
+              </div>
             </div>
-            {(ov?.gpus?.length ?? 0) > 0 ? (
+            {(gpuList.length ?? 0) > 0 ? (
               <div className="p-card c-gpu">
                 <div className="p-lab">GPU</div>
-                <div className="p-big">{fmt(ov?.gpus?.[0]?.usagePercent ?? 0, 0)}<small>%</small></div>
-                <div className="p-sub">{fmt((ov?.gpus?.[0]?.dedicatedUsedMiB ?? 0) / 1024, 1)} / {fmt((ov?.gpus?.[0]?.dedicatedTotalMiB ?? 0) / 1024, 1)} GiB</div>
+                <div className="p-big">{fmt(gpuList[0]?.usagePercent ?? 0, 0)}<small>%</small></div>
+                <div className="p-sub">{gpuList[0]?.name ?? ''}</div>
                 <Spark values={sparkVals('cpu')} />
               </div>
             ) : null}
@@ -267,7 +323,7 @@ export function ArgusPanel({ t }: { t: T }) {
                 </select>
               </div>
               <div className="p-big" style={{ fontSize: 22 }}>{fmt(disk.readKiBps, 0)}<small> R KiB/s</small></div>
-              <div className="p-sub">W {fmt(disk.writeKiBps, 0)} KiB/s · {fmt((disk.availableBytes ?? 0) / 1073741824, 0)} GiB free</div>
+              <div className="p-sub">W {fmt(disk.writeKiBps, 0)} KiB/s · {fmt((disk.availableBytes ?? 0) / 1073741824, 0)} GiB free{diskInfo?.ssd != null ? (diskInfo.ssd ? ' · SSD' : ' · HDD') : ''}{diskInfo?.smart ? ' · SMART ' + diskInfo.smart : ''}</div>
               <Spark values={sparkVals('diskRead')} />
             </div>
             <div className="p-card c-proc">
@@ -291,8 +347,9 @@ export function ArgusPanel({ t }: { t: T }) {
                 <option value="cpu">CPU</option><option value="memory">{t('memory')}</option><option value="disk">{t('disk')}</option>
               </select>
               <span className="p-seg">
-                <button className={tree ? '' : 'on'} onClick={() => setTree(false)}>{t('flat')}</button>
-                <button className={tree ? 'on' : ''} onClick={() => setTree(true)}>{t('tree')}</button>
+                <button className={group === 'flat' ? 'on' : ''} onClick={() => { setGroup('flat'); setTree(false) }}>{t('flat')}</button>
+                <button className={group === 'tree' ? 'on' : ''} onClick={() => { setGroup('tree'); setTree(true) }}>{t('tree')}</button>
+                <button className={group === 'group' ? 'on' : ''} onClick={() => setGroup('group')}>{t('grp')}</button>
               </span>
               <span style={{ flex: 1 }} />
               <span className="p-note">{rows.length} / {ov?.processes?.count ?? '—'}</span>
@@ -312,9 +369,9 @@ export function ArgusPanel({ t }: { t: T }) {
               <thead><tr><th style={{ width: 28 }}><input type="checkbox" className="p-check" checked={sel.size > 0 && sel.size === rows.length} onChange={e => setSel(e.target.checked ? new Set(rows.map(r => r.pid)) : new Set())} /></th><th>{t('name')}</th><th className="n">PID</th><th className="n">CPU %</th><th className="n">{t('memoryMiB')}</th><th className="n">{t('diskRate')}</th><th className="n">{t('actions')}</th></tr></thead>
               <tbody>
                 {treeRows.map((r: any) => (
-                  <tr key={r.pid} className={sel.has(r.pid) ? 'sel' : ''}>
+                  <tr key={r.pid} className={sel.has(r.pid) ? 'sel' : ''} onContextMenu={ev => { ev.preventDefault(); setMenu({ x: ev.clientX, y: ev.clientY, row: r }) }}>
                     <td><input type="checkbox" className="p-check" checked={sel.has(r.pid)} onChange={e => { const n = new Set(sel); if (e.target.checked) n.add(r.pid); else n.delete(r.pid); setSel(n) }} /></td>
-                    <td className="nm"><span className="p-tree-indent" style={{ width: (r.depth ?? 0) * 14 }} />{r.name}</td>
+                    <td className="nm"><span className="p-tree-indent" style={{ width: (r.depth ?? 0) * 14 }} />{r.grp ? <span className="p-tag" style={{ marginRight: 6 }}>{r.grp}</span> : null}{r.name}</td>
                     <td className="n">{r.pid}</td>
                     <td className={'n ' + heat(r.cpuPercent ?? 0, 30, 8)}>{fmt(r.cpuPercent)}<span className="p-bar"><i style={{ width: Math.min(100, r.cpuPercent ?? 0) + '%', background: 'var(--dsw-alias-bg-brand, #2563eb)' }} /></span></td>
                     <td className={'n ' + heat(r.memoryMiB ?? 0, 800, 300)}>{fmt(r.memoryMiB, 0)}</td>
@@ -327,8 +384,19 @@ export function ArgusPanel({ t }: { t: T }) {
                 ))}
                 {detail ? (
                   <tr><td colSpan={7} className="p-note" style={{ padding: 10 }}>
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 6 }}>
+                      <button className="p-btn mini" onClick={() => copyText(detail.name ?? '')}>{t('copyName')}</button>
+                      <button className="p-btn mini" onClick={() => copyText(String(detail.pid))}>{t('copyPid')}</button>
+                      <button className="p-btn mini" onClick={() => copyText(detail.exe ?? '')}>{t('copyPath')}</button>
+                      <button className="p-btn mini" onClick={() => copyText((detail.cmd ?? []).join(' '))}>{t('copyCmd')}</button>
+                      <button className="p-btn mini" onClick={() => void proposeMany([{ op: 'eco', pid: detail.pid }], t('eco') + ' ' + detail.name)}>{t('eco')}</button>
+                      <button className="p-btn mini" onClick={() => void proposeMany([{ op: 'suspend', pid: detail.pid }], t('suspend') + ' ' + detail.name)}>{t('suspend')}</button>
+                      <button className="p-btn mini" onClick={() => void proposeMany([{ op: 'resume', pid: detail.pid }], t('resume') + ' ' + detail.name)}>{t('resume')}</button>
+                    </div>
                     {detail.exe ?? ''} · parent {detail.parentPid ?? '—'} · children {(detail.children ?? []).length} · {detail.status}
+                    {extra ? <span> · {t('user')} {extra.user ?? '—'} · {t('fds')} {extra.fds ?? '—'}{extra.hasWindow ? ' · ' + t('hasWindow') : ''}</span> : null}
                     {detail.cmd?.length ? <div className="p-mono" style={{ fontSize: 10, marginTop: 4 }}>{detail.cmd.join(' ')}</div> : null}
+                    {(extra?.connections ?? []).length ? <div className="p-mono" style={{ fontSize: 10, marginTop: 4 }}>{extra.connections.slice(0, 12).map((c: any, i: number) => <div key={i}>{c.proto} {c.local} {c.remote ?? ''} {c.state ?? ''}</div>)}</div> : null}
                   </td></tr>
                 ) : null}
               </tbody>
@@ -340,8 +408,20 @@ export function ArgusPanel({ t }: { t: T }) {
             <div className="p-toolbar" style={{ padding: 0 }}>
               <span className="p-note">{t('range')}</span>
               <span className="p-seg">{[15, 60, 360, 1440].map(m => <button key={m} className={range === m ? 'on' : ''} onClick={() => setRange(m)}>{m < 60 ? m + 'm' : m / 60 + 'h'}</button>)}</span>
+              <label className="p-note" style={{ display: 'inline-flex', gap: 4, alignItems: 'center', marginLeft: 12 }}>
+                <input type="checkbox" className="p-check" checked={follow} onChange={e => setFollow(e.target.checked)} />{t('follow')}
+              </label>
+              <span className="p-note" style={{ marginLeft: 8 }}>{t('customRange')}</span>
+              <input type="datetime-local" className="p-addr" style={{ flex: '0 0 150px', height: 22, fontSize: 10 }} value={customFrom} onChange={e => setCustomFrom(e.target.value)} />
+              <input type="datetime-local" className="p-addr" style={{ flex: '0 0 150px', height: 22, fontSize: 10 }} value={customTo} onChange={e => setCustomTo(e.target.value)} />
+              <button className="p-btn mini" onClick={() => {
+                if (!customFrom || !customTo) return
+                const mins = Math.max(1, Math.round((new Date(customTo).getTime() - new Date(customFrom).getTime()) / 60000))
+                setRange(Math.min(10080, mins))
+                void get('/history', { keys: keys.join(','), minutes: Math.min(10080, mins), points: 120 }).then(setSeries).catch(() => undefined)
+              }}>{t('apply')}</button>
               <span className="p-note" style={{ marginLeft: 12 }}>{t('metrics')}</span>
-              {['cpu', 'memory', 'diskRead', 'diskWrite', 'netRx', 'netTx'].map(k => (
+              {['cpu', 'memory', 'diskRead', 'diskWrite', 'netRx', 'netTx', 'cpuTemp', 'cpuFreq', 'memAvailable', 'procCount'].map(k => (
                 <label key={k} className="p-note" style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
                   <input type="checkbox" className="p-check" checked={keys.includes(k)} onChange={e => setKeys(e.target.checked ? [...keys, k] : keys.filter(x => x !== k))} />{k}
                 </label>
@@ -365,17 +445,32 @@ export function ArgusPanel({ t }: { t: T }) {
         {tab === 'services' ? (
           <div style={{ padding: '14px 20px', display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div className="p-card">
-              <div className="p-lab">{t('services')} · {services.length}</div>
+              <div className="p-lab">{t('services')} · {services.length}
+                <input className="p-addr" style={{ flex: '0 0 160px', height: 22, fontSize: 11 }} placeholder={t('filterServices')} value={svcFilter} onChange={e => setSvcFilter(e.target.value)} />
+              </div>
               <table className="p-table">
-                <thead><tr><th>{t('name')}</th><th>{t('state')}</th><th>{t('startType')}</th></tr></thead>
-                <tbody>{services.slice(0, 80).map((s: any, i: number) => <tr key={i}><td className="nm">{s.name}</td><td>{s.state}</td><td>{s.startType ?? '—'}</td></tr>)}</tbody>
+                <thead><tr><th>{t('name')}</th><th>{t('state')}</th><th>{t('startType')}</th><th className="n">{t('actions')}</th></tr></thead>
+                <tbody>{services.filter((s: any) => !svcFilter || String(s.name).toLowerCase().includes(svcFilter.toLowerCase())).slice(0, 80).map((s: any, i: number) => (
+                  <tr key={i}><td className="nm">{s.name}</td><td>{s.state}</td><td>{s.startType ?? '—'}</td>
+                    <td className="n">
+                      <button className="p-btn mini" onClick={() => void proposeSys({ kind: 'service', op: s.state === 'running' || s.state === 'Running' ? 'stop' : 'start', name: s.name })}>{s.state === 'running' || s.state === 'Running' ? t('stop') : t('start')}</button>{' '}
+                      <button className="p-btn mini danger" onClick={() => void proposeSys({ kind: 'service', op: 'delete', name: s.name })}>{t('delete')}</button>
+                    </td></tr>
+                ))}</tbody>
               </table>
             </div>
             <div className="p-card">
               <div className="p-lab">{t('startup')} · {startup.length}</div>
               <table className="p-table">
-                <thead><tr><th>{t('name')}</th><th>{t('location')}</th></tr></thead>
-                <tbody>{startup.map((s: any, i: number) => <tr key={i}><td className="nm">{s.name}</td><td className="p-mono" style={{ fontSize: 10 }}>{s.location}</td></tr>)}</tbody>
+                <thead><tr><th>{t('name')}</th><th>{t('location')}</th><th className="n">{t('actions')}</th></tr></thead>
+                <tbody>{startup.map((s: any, i: number) => (
+                  <tr key={i}><td className="nm">{s.name}</td><td className="p-mono" style={{ fontSize: 10 }}>{s.location}</td>
+                    <td className="n">
+                      <button className="p-btn mini" onClick={() => void proposeSys({ kind: 'startup', op: 'disable', name: s.name, location: s.location })}>{t('disable')}</button>{' '}
+                      <button className="p-btn mini" onClick={() => void proposeSys({ kind: 'startup', op: 'enable', name: s.name, location: s.location })}>{t('enable')}</button>{' '}
+                      <button className="p-btn mini danger" onClick={() => void proposeSys({ kind: 'startup', op: 'delete', name: s.name, location: s.location })}>{t('delete')}</button>
+                    </td></tr>
+                ))}</tbody>
               </table>
             </div>
           </div>
@@ -387,8 +482,23 @@ export function ArgusPanel({ t }: { t: T }) {
         <span>{ov?.processes?.count ?? '—'} {t('processes')}</span>
         <span>{t('uptime')} {fmt(ov?.uptimeHours, 0)}{t('hours')}</span>
         <span>{leaks.length} ALERTS</span>
+        {batt?.percent != null ? <span>{t('battery')} {fmt(batt.percent, 0)}%{batt.charging ? ' ⚡' : batt.onAC ? ' 🔌' : ''}</span> : null}
         <span>{compact ? t('compact') : t('comfort')}</span>
       </div>
+      {menu ? (
+        <div className="p-menu-mask" onClick={() => setMenu(null)} onContextMenu={ev => { ev.preventDefault(); setMenu(null) }}>
+          <div className="p-menu" style={{ left: Math.min(menu.x, window.innerWidth - 220), top: Math.min(menu.y, window.innerHeight - 340) }} onClick={ev => ev.stopPropagation()}>
+            <button onClick={() => { setMenu(null); setDetail(menu.row) }}>{t('details')}</button>
+            <button onClick={() => { setMenu(null); copyText(menu.row.name ?? '') }}>{t('copyName')}</button>
+            <button onClick={() => { setMenu(null); copyText(String(menu.row.pid)) }}>{t('copyPid')}</button>
+            <button onClick={() => { setMenu(null); copyText(menu.row.exe ?? '') }}>{t('copyPath')}</button>
+            <button onClick={() => { setMenu(null); void proposeMany([{ op: 'eco', pid: menu.row.pid }], t('eco') + ' ' + menu.row.name) }}>{t('eco')}</button>
+            <button onClick={() => { setMenu(null); void proposeMany([{ op: 'suspend', pid: menu.row.pid }], t('suspend') + ' ' + menu.row.name) }}>{t('suspend')}</button>
+            <button onClick={() => { setMenu(null); void proposeMany([{ op: 'resume', pid: menu.row.pid }], t('resume') + ' ' + menu.row.name) }}>{t('resume')}</button>
+            <button className="danger" onClick={() => { setMenu(null); void proposeMany([{ op: 'kill', pid: menu.row.pid }], t('kill') + ' ' + menu.row.name) }}>{t('kill')}</button>
+          </div>
+        </div>
+      ) : null}
       {confirm ? (
         <div className="p-modal-mask" onClick={() => setConfirm(null)}>
           <div className="p-modal" onClick={e => e.stopPropagation()}>

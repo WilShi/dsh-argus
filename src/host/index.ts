@@ -8,6 +8,7 @@ import { createApiHandler } from './api.ts'
 import { registerPulseTools } from './tools.ts'
 import { createOpsService } from './ops-service.ts'
 import { createFsService } from './fs-service.ts'
+import { createSysService } from './sys-service.ts'
 
 export const name = 'dsh-syspulse'
 export const inject = ['tools', 'webServer']
@@ -29,6 +30,7 @@ export function apply(ctx: Context, config: PulseConfig = {}) {
 
   const ops = createOpsService({ bridge, nonces })
   const fs = createFsService({ bridge, nonces })
+  const sys = createSysService({ bridge, nonces })
 
   registerPulseTools(ctx, { bridge, ops, fs, getStatus })
 
@@ -37,7 +39,7 @@ export function apply(ctx: Context, config: PulseConfig = {}) {
     const ws = inner?.webServer
     if (!ws) return
     if (routeDispose) { routeDispose(); routeDispose = null }
-    const handler = createApiHandler({ bridge, ops, fs, getStatus })
+    const handler = createApiHandler({ bridge, ops, fs, sys, getStatus })
     const reg = ws.register({ kind: 'prefix', path: '/pulse-plugin', handler, auth: 'required' })
     routeDispose = () => { reg?.dispose?.() }
   }

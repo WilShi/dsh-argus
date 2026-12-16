@@ -30,6 +30,14 @@ Windows(x64/arm64)、Linux(x64/arm64) 均可用，对应引擎二进制随包内
 
 mac arm64 真机（单测+集成+真引擎 GUI 审计）；CI mac/win 真引擎 E2E 全绿；CI ubuntu 单测+集成绿。
 
+## DSH 版本兼容
+
+`engines.dsh: >=0.2.0-0 <0.4.0-0`，已在 DSH 0.2.2-rc.5 与 0.3.0-rc.2 实测。
+
+DSH 0.3 会把 client bundle 注册的 `meta` 字段当作 `ClientModuleMetaFactory`
+调用（`() => ClientModuleMeta`），0.2.2 则忽略该字段。0.10.0 起注册
+`meta: () => ({})`（面板样式仍由 client factory 安装），两条版本线均无控制台报错。
+
 ## 架构
 
 engine/（Rust：sysinfo + per-OS API）→ stdio JSON-RPC → src/host（cordis：tools+loopback API+nonce 闸门）→ src/client（DSH module-loader bundle）。MIT，clean-room 无上游源码。

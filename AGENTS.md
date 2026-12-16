@@ -29,7 +29,8 @@ renders the v4 design (DSH-neutral tokens, no purple/gradient AI-slop).
 - **Clean-room**: no upstream source copied; only public OS APIs and crates.
   Plugin and engine are MIT.
 - Client bundle keeps the `window.__ModuleLoader__.load({id, factory, meta})`
-  contract; platform modules resolve via injected require.
+  contract; `meta` must be a 0.3 `ClientModuleMetaFactory` (`() => ({})`; 0.2.2
+  ignores it); platform modules resolve via injected require.
 - Design: DSH neutral-bluish tokens; brand blue flat and small-area only;
   semantic green/amber/red; no purple, no gradient meshes; bento + mono
   numerals + relative time; keyboard-first; skeletons + optimistic refresh.

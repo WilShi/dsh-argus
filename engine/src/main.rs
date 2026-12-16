@@ -3,6 +3,7 @@
 //! -> {"id":n,"result":...} | {"id":n,"error":{"code","message"}}.
 //! Clean-room implementation over public OS APIs (sysinfo + per-OS crates).
 mod fs;
+mod sys;
 use serde_json::{json, Value};
 use std::collections::VecDeque;
 use std::io::{BufRead, Write};
@@ -21,6 +22,10 @@ struct Sample {
     disk_w: f64,
     net_rx: f64,
     net_tx: f64,
+    temp: f32,
+    freq: f32,
+    mem_avail: f32,
+    procs: u32,
 }
 
 struct Shared {
@@ -29,6 +34,8 @@ struct Shared {
     networks: Networks,
     components: Components,
     ring: VecDeque<Sample>,
+    slow: VecDeque<Sample>,
+    tick: u64,
     started: Instant,
 }
 
@@ -54,8 +61,35 @@ fn refresh_all(s: &mut Shared) {
     let mem = if s.sys.total_memory() > 0 {
         s.sys.used_memory() as f32 / s.sys.total_memory() as f32 * 100.0
     } else { 0.0 };
-    s.ring.push_back(Sample { ts: now_ts(), cpu: s.sys.global_cpu_usage(), mem, disk_r, disk_w, net_rx, net_tx });
+    let temp = s.components.iter().filter_map(|c| c.temperature()).filter(|t| *t > 0.0 && *t < 110.0).fold(0.0f32, f32::max);
+    let freq = s.sys.cpus().first().map(|c| c.frequency() as f32).unwrap_or(0.0);
+    let mem_avail = s.sys.available_memory() as f32 / 1048576.0;
+    let procs = s.sys.processes().len() as u32;
+    let sample = Sample { ts: now_ts(), cpu: s.sys.global_cpu_usage(), mem, disk_r, disk_w, net_rx, net_tx, temp, freq, mem_avail, procs };
+    s.ring.push_back(sample);
     while s.ring.len() > RING_CAP { s.ring.pop_front(); }
+    s.tick += 1;
+    if s.tick % 10 == 0 {
+        let last: Vec<Sample> = s.ring.iter().rev().take(10).cloned().collect();
+        if !last.is_empty() {
+            let n = last.len() as f64;
+            let avg = Sample {
+                ts: last[0].ts,
+                cpu: last.iter().map(|x| x.cpu as f64).sum::<f64>() as f32 / n as f32,
+                mem: last.iter().map(|x| x.mem as f64).sum::<f64>() as f32 / n as f32,
+                disk_r: last.iter().map(|x| x.disk_r).sum::<f64>() / n,
+                disk_w: last.iter().map(|x| x.disk_w).sum::<f64>() / n,
+                net_rx: last.iter().map(|x| x.net_rx).sum::<f64>() / n,
+                net_tx: last.iter().map(|x| x.net_tx).sum::<f64>() / n,
+                temp: last.iter().map(|x| x.temp as f64).sum::<f64>() as f32 / n as f32,
+                freq: last.iter().map(|x| x.freq as f64).sum::<f64>() as f32 / n as f32,
+                mem_avail: last.iter().map(|x| x.mem_avail as f64).sum::<f64>() as f32 / n as f32,
+                procs: last.iter().map(|x| x.procs as u64).sum::<u64>() as u32 / n as u32,
+            };
+            s.slow.push_back(avg);
+            while s.slow.len() > 60480 { s.slow.pop_front(); }
+        }
+    }
 }
 
 fn err(code: &str, msg: String) -> Value { json!({"code": code, "message": msg}) }
@@ -84,9 +118,9 @@ fn overview(s: &Shared) -> Value {
         "sendKiBps": n.transmitted() as f64 / 1024.0,
         "mac": n.mac_address().to_string(),
     })).collect();
-    let temps: Vec<Value> = s.components.iter().map(|c| json!({
-        "label": c.label(), "celsius": c.temperature(),
-    })).collect();
+    let temps: Vec<Value> = s.components.iter().filter_map(|c| c.temperature().map(|t| json!({
+        "label": c.label(), "celsius": t,
+    }))).collect();
     json!({
         "cpu": {
             "usagePercent": s.sys.global_cpu_usage(),
@@ -174,7 +208,8 @@ fn history(s: &Shared, p: &Value) -> Value {
     let minutes = p.get("minutes").and_then(|v| v.as_u64()).unwrap_or(60).min(1440);
     let points = p.get("points").and_then(|v| v.as_u64()).unwrap_or(90).clamp(2, 200) as usize;
     let cutoff = now_ts() - minutes * 60;
-    let samples: Vec<&Sample> = s.ring.iter().filter(|x| x.ts >= cutoff).collect();
+    let source: &VecDeque<Sample> = if minutes > 1440 { &s.slow } else { &s.ring };
+    let samples: Vec<&Sample> = source.iter().filter(|x| x.ts >= cutoff).collect();
     let bucket = (minutes * 60) as f64 / points as f64;
     let mut series = serde_json::Map::new();
     let mut at: Vec<u64> = Vec::new();
@@ -187,7 +222,9 @@ fn history(s: &Shared, p: &Value) -> Value {
             let vals: Vec<f32> = samples.iter().filter(|x| (x.ts as f64) >= lo && (x.ts as f64) < hi)
                 .map(|x| match k.as_str() {
                     "memory" => x.mem, "diskRead" => x.disk_r as f32, "diskWrite" => x.disk_w as f32,
-                    "netRx" => x.net_rx as f32, "netTx" => x.net_tx as f32, _ => x.cpu,
+                    "netRx" => x.net_rx as f32, "netTx" => x.net_tx as f32,
+                    "cpuTemp" => x.temp, "cpuFreq" => x.freq, "memAvailable" => x.mem_avail, "procCount" => x.procs as f32,
+                    _ => x.cpu,
                 }).collect();
             at.push(lo as u64);
             if vals.is_empty() { mean.push(Value::Null); max.push(Value::Null); }
@@ -369,6 +406,8 @@ fn main() {
         networks: Networks::new_with_refreshed_list(),
         components: Components::new_with_refreshed_list(),
         ring: VecDeque::new(),
+        slow: VecDeque::new(),
+        tick: 0,
         started: Instant::now(),
     }));
     {
@@ -405,6 +444,24 @@ fn main() {
                 "fs_list" => fs::list(&params),
                 "fs_info" => fs::info(&params),
                 "fs_search" => fs::search(&params),
+                "fs_search2" => Ok(sys::search_filtered(
+                    params.get("root").and_then(|v| v.as_str()).unwrap_or(""),
+                    params.get("query").and_then(|v| v.as_str()).unwrap_or(""),
+                    params.get("kind").and_then(|v| v.as_str()),
+                    params.get("minSize").and_then(|v| v.as_u64()),
+                    params.get("maxSize").and_then(|v| v.as_u64()),
+                    params.get("sinceDays").and_then(|v| v.as_u64()),
+                    params.get("regex").and_then(|v| v.as_bool()).unwrap_or(false),
+                    params.get("limit").and_then(|v| v.as_u64()).unwrap_or(200).min(500) as usize)),
+                "process_extra" => Ok(sys::process_extra(params.get("pid").and_then(|v| v.as_u64()).unwrap_or(0) as u32)),
+                "memory_detail" => Ok(sys::memory_detail()),
+                "disk_detail" => Ok(sys::disk_detail(params.get("path").and_then(|v| v.as_str()).unwrap_or("/"))),
+                "gpus" => Ok(sys::gpus()),
+                "battery" => Ok(sys::battery()),
+                "drives" => Ok(sys::drives()),
+                "dir_diff" => Ok(sys::dir_diff(params.get("a").and_then(|v| v.as_str()).unwrap_or(""), params.get("b").and_then(|v| v.as_str()).unwrap_or(""))),
+                "service_op" => sys::service_op(params.get("op").and_then(|v| v.as_str()).unwrap_or(""), params.get("name").and_then(|v| v.as_str()).unwrap_or(""), params.get("startType").and_then(|v| v.as_str())),
+                "startup_op" => sys::startup_op(params.get("op").and_then(|v| v.as_str()).unwrap_or(""), params.get("name").and_then(|v| v.as_str()).unwrap_or(""), params.get("location").and_then(|v| v.as_str()).unwrap_or("")),
                 "fs_op" => fs::op(&params),
                 _ => Err(err("unknown-method", format!("no method {method}"))),
             }
