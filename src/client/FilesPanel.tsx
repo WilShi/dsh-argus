@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 import { get, post, errorMessage } from './api.ts'
-import { detectKind, parseCsv, prettyJson } from './preview.ts'
+import { detectKind, parseCsv, prettyJson, mimeFor } from './preview.ts'
 
 type T = (key: string) => string
 type Entry = { name: string; path: string; isDir: boolean; size: number; mtimeSecs: number; ext: string }
@@ -83,6 +83,19 @@ export function FilesPanel({ t }: { t: T }) {
   const [fltDays, setFltDays] = useState('')
   const [fltRegex, setFltRegex] = useState(false)
   const [showFilters, setShowFilters] = useState(false)
+  const [tabs, setTabs] = useState<{ id: number; path: string; pinned: boolean }[]>(loadLS('tabs', [{ id: 1, path: '', pinned: false }]))
+  const [activeTab, setActiveTab] = useState<number>(loadLS('activeTab', 1))
+  const [dual, setDual] = useState<boolean>(loadLS('dual', false))
+  const [syncBrowse, setSyncBrowse] = useState<boolean>(loadLS('syncBrowse', false))
+  const [cwd2, setCwd2] = useState('')
+  const [entries2, setEntries2] = useState<Entry[]>([])
+  const [diffRes, setDiffRes] = useState<any>(null)
+  const [dragOver, setDragOver] = useState<string | null>(null)
+  const [archive, setArchive] = useState<{ path: string; inner: string; kind: 'zip' | 'tar' } | null>(null)
+  const [archiveEntries, setArchiveEntries] = useState<any[]>([])
+  const [shelf, setShelf] = useState<string[]>(loadLS('shelf', []))
+  const [shelfOpen, setShelfOpen] = useState(false)
+  const springRef = useRef<any>(null)
   const visible = (es: Entry[]) => (showHidden ? es : es.filter(e => !e.name.startsWith('.')))
   const [recent, setRecent] = useState<string[]>(loadLS('recent', []))
   const [split, setSplit] = useState<number>(loadLS('split', 520))
@@ -107,6 +120,9 @@ export function FilesPanel({ t }: { t: T }) {
       setEntries(v?.entries ?? [])
       setCwd(path); setAddr(path); setHits(null); setSel(new Set()); setCursor(0); setHome(false)
       if (pushHist) { setHist(h => [...h.slice(0, histIdx + 1), path]); setHistIdx(i => i + 1) }
+      setArchive(null)
+      setTabs(t => { const n = t.map(x => x.id === activeTab ? { ...x, path } : x); saveLS('tabs', n); return n })
+      if (dual && syncBrowse) void load2(path)
       const mem = loadLS('folderMem', {}) as Record<string, any>
       const m = mem[path]
       if (m) { setSortKey(m.sortKey ?? 'name'); setSortDir(m.sortDir ?? 1); setGroupBy(m.groupBy ?? 'none'); setView(m.view ?? 'list') }
@@ -131,8 +147,54 @@ export function FilesPanel({ t }: { t: T }) {
     }).catch(() => void load(cwd))
     void get('/sys/drives').then(v => setDrives(v?.drives ?? [])).catch(() => undefined)
   }, [])
+  const openTab = (path: string) => {
+    const id = Date.now()
+    setTabs(t => { const n = [...t, { id, path, pinned: false }]; saveLS('tabs', n); return n })
+    setActiveTab(id); saveLS('activeTab', id)
+    void load(path)
+  }
+  const closeTab = (id: number) => {
+    setTabs(t => { const n = t.filter(x => x.id !== id); saveLS('tabs', n.length ? n : [{ id: 1, path: cwd, pinned: false }]); return n })
+    if (activeTab === id) { const rest = tabs.filter(x => x.id !== id); const nxt = rest[rest.length - 1]; if (nxt) { setActiveTab(nxt.id); saveLS('activeTab', nxt.id); void load(nxt.path || cwd) } }
+  }
+  const load2 = async (path: string) => {
+    try { const v = await get('/fs/list', { path }); setEntries2(v?.entries ?? []); setCwd2(path) } catch { setEntries2([]) }
+  }
+  const openArchive = async (path: string, kind: 'zip' | 'tar', inner = '') => {
+    setArchive({ path, inner, kind })
+    try {
+      const v = kind === 'zip' ? await get('/fs/zip', { path }) : await get('/fs/tar', { path })
+      const all = v?.entries ?? []
+      const prefix = inner ? inner + '/' : ''
+      const seen = new Set<string>()
+      const out: any[] = []
+      for (const e of all) {
+        const n = String(e.name)
+        if (!n.startsWith(prefix)) continue
+        const rest = n.slice(prefix.length)
+        if (!rest) continue
+        const head = rest.split('/')[0]
+        if (seen.has(head)) continue
+        seen.add(head)
+        out.push({ name: head, path: path + '!/' + prefix + head, isDir: rest.includes('/') || e.isDir, size: e.size ?? 0, mtimeSecs: 0, ext: head.includes('.') ? head.split('.').pop() : '' })
+      }
+      setArchiveEntries(out)
+    } catch { setArchiveEntries([]) }
+  }
   const goBack = () => { if (histIdx > 0) { const i = histIdx - 1; setHistIdx(i); void load(hist[i], false) } }
   const goFwd = () => { if (histIdx < hist.length - 1) { const i = histIdx + 1; setHistIdx(i); void load(hist[i], false) } }
+  const openArchiveEntry = async (e: any) => {
+    if (!archive) return
+    setPreviewName(e.name)
+    try {
+      const inner = (archive.inner ? archive.inner + '/' : '') + e.name
+      const v = archive.kind === 'zip' ? await get('/fs/zipentry', { path: archive.path, entry: inner }) : await get('/fs/tarentry', { path: archive.path, name: inner })
+      const kind = detectKind(e.name)
+      if (v?.text != null) setPreview({ kind: kind === 'markdown' ? 'markdown' : kind === 'code' ? 'code' : 'text', text: v.text })
+      else if (v?.base64) setPreview({ kind: 'image', url: 'data:' + mimeFor(e.name) + ';base64,' + v.base64 })
+      else setPreview({ kind: 'unsupported' })
+    } catch { setPreview({ kind: 'unsupported' }) }
+  }
   const pasteClip = async () => {
     if (!clip || clip.paths.length === 0) return
     const bodies = clip.paths.map(p => ({ op: clip.op === 'copy' ? 'copy' : 'move', from: p, to: joinPath(cwd, p.split(/[\\/]/).pop() ?? '') }))
@@ -259,7 +321,7 @@ export function FilesPanel({ t }: { t: T }) {
     const onKey = (e: KeyboardEvent) => {
       const inInput = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement
       if (e.key === '/' && !inInput) { e.preventDefault(); searchRef.current?.focus(); return }
-      if (e.key === 'Escape') { setMenu(null); setLightbox(null); setPreview(null); setConfirm(null); setHits(null); return }
+      if (e.key === 'Escape') { setMenu(null); setLightbox(null); setPreview(null); setConfirm(null); setHits(null); setDiffRes(null); setShelfOpen(false); setJumpOpen(false); return }
       if (inInput) return
       const list = visible(hits ?? entries)
       if (e.key === 'ArrowDown') { e.preventDefault(); setCursor(c => Math.min(list.length - 1, c + 1)) }
@@ -341,7 +403,7 @@ export function FilesPanel({ t }: { t: T }) {
     }
     return out
   }, [entries, hits, showHidden, sortKey, sortDir, groupBy, foldersFirst])
-  const list = sorted
+  const list = archive ? archiveEntries : sorted
   const selEntries = entries.filter(e => sel.has(e.path))
   const selSize = selEntries.reduce((a, e) => a + (e.isDir ? 0 : e.size), 0)
   const crumbs = cwd.split(/[\\/]/).filter(Boolean)
@@ -470,6 +532,21 @@ export function FilesPanel({ t }: { t: T }) {
         <button className="p-btn" onClick={() => setNewFolder(true)}>{t('fsNewFolder')}</button>
         <button className="p-btn" onClick={() => void load(cwd)}>{t('refresh')}</button>
       </div>
+      <div className="p-tabbar">
+        {tabs.map(tb => (
+          <span key={tb.id} className={'p-tabitem' + (tb.id === activeTab ? ' on' : '')} onClick={() => { setActiveTab(tb.id); saveLS('activeTab', tb.id); void load(tb.path || cwd) }} onDoubleClick={() => { const n = prompt(t('fsTabName'), tb.path.split(/[\\/]/).pop() ?? ''); if (n) setTabs(ts => { const m = ts.map(x => x.id === tb.id ? { ...x, path: x.path, name: n } as any : x); saveLS('tabs', m); return m }) }}>
+            {tb.pinned ? '📌' : ''}{(tb as any).name ?? (tb.path ? tb.path.split(/[\\/]/).pop() : t('fsHome'))}
+            {!tb.pinned ? <button className="p-tabx" onClick={ev => { ev.stopPropagation(); closeTab(tb.id) }}>×</button> : null}
+            <button className="p-tabx" onClick={ev => { ev.stopPropagation(); setTabs(ts => { const m = ts.map(x => x.id === tb.id ? { ...x, pinned: !x.pinned } : x); saveLS('tabs', m); return m }) }}>{tb.pinned ? '○' : '📌'}</button>
+          </span>
+        ))}
+        <button className="p-btn mini" onClick={() => openTab(cwd)}>+</button>
+        <span style={{ flex: 1 }} />
+        <button className={'p-btn mini' + (dual ? ' primary' : '')} onClick={() => { setDual(!dual); saveLS('dual', !dual); if (!dual) void load2(cwd) }}>{t('fsDual')}</button>
+        {dual ? <button className={'p-btn mini' + (syncBrowse ? ' primary' : '')} onClick={() => { setSyncBrowse(!syncBrowse); saveLS('syncBrowse', !syncBrowse) }}>{t('fsSync')}</button> : null}
+        {dual ? <button className="p-btn mini" onClick={() => void get('/fs/diff', { a: cwd, b: cwd2 }).then(setDiffRes).catch(() => setDiffRes(null))}>{t('fsCompare')}</button> : null}
+        <button className={'p-btn mini' + (shelf.length ? ' primary' : '')} onClick={() => setShelfOpen(!shelfOpen)}>{t('fsShelf')} {shelf.length || ''}</button>
+      </div>
       <div className="p-cmdbar">
         <button className="p-btn mini" disabled={histIdx <= 0} onClick={goBack}>←</button>
         <button className="p-btn mini" disabled={histIdx >= hist.length - 1} onClick={goFwd}>→</button>
@@ -514,6 +591,14 @@ export function FilesPanel({ t }: { t: T }) {
           <input className="p-addr" style={{ flex: '0 0 90px', height: 22, fontSize: 11 }} placeholder={t('fsWithinDays')} value={fltDays} onChange={e => setFltDays(e.target.value)} />
           <label className="p-note" style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}><input type="checkbox" className="p-check" checked={fltRegex} onChange={e => setFltRegex(e.target.checked)} />regex</label>
           <button className="p-btn mini primary" onClick={() => void doSearch()}>{t('apply')}</button>
+        </div>
+      ) : null}
+      {archive ? (
+        <div className="p-batch">
+          <span className="p-tag">{archive.kind.toUpperCase()}</span>
+          <span className="p-mono" style={{ fontSize: 11 }}>{archive.path}{archive.inner ? ' › ' + archive.inner : ''}</span>
+          <button className="p-btn mini" onClick={() => { if (archive.inner) void openArchive(archive.path, archive.kind, archive.inner.split('/').slice(0, -1).join('/')); else setArchive(null) }}>{t('fsUpArchive')}</button>
+          <button className="p-btn mini" onClick={() => setArchive(null)}>{t('fsExitArchive')}</button>
         </div>
       ) : null}
       <div className="p-crumbs">
@@ -626,7 +711,7 @@ export function FilesPanel({ t }: { t: T }) {
               <tbody>
                 {list.map((e, i) => (
                   e.grp ? <tr key={e.path}><td colSpan={5} className="p-lab" style={{ padding: '6px 8px', background: 'color-mix(in srgb, var(--dsw-alias-label-primary, #0f1115) 3%, transparent)' }}>{e.grp}</td></tr> :
-                  <tr key={e.path} className={(sel.has(e.path) ? 'sel ' : '') + (i === cursor ? 'cur' : '')} onDoubleClick={() => { if (e.isDir) void load(e.path); else void proposeFs({ op: 'open', path: e.path }) }} onClick={() => { setCursor(i); if (e.isDir) void load(e.path); else void openEntry(e) }} onContextMenu={ev => { ev.preventDefault(); setCursor(i); setMenu({ x: ev.clientX, y: ev.clientY, entry: e }) }}>
+                  <tr key={e.path} draggable className={(sel.has(e.path) ? 'sel ' : '') + (i === cursor ? 'cur' : '') + (dragOver === e.path ? ' dragover' : '')} onDragStart={ev => { ev.dataTransfer.setData('text/pulse-paths', JSON.stringify(sel.has(e.path) ? [...sel] : [e.path])); ev.dataTransfer.effectAllowed = 'copyMove' }} onDragOver={ev => { if (e.isDir) { ev.preventDefault(); setDragOver(e.path); if (springRef.current) clearTimeout(springRef.current); springRef.current = setTimeout(() => { setDragOver(null); if (archive) void openArchive(archive.path, archive.kind, (archive.inner ? archive.inner + '/' : '') + e.name); else void load(e.path) }, 650) } }} onDragLeave={() => { setDragOver(null); if (springRef.current) clearTimeout(springRef.current) }} onDrop={ev => { ev.preventDefault(); setDragOver(null); if (springRef.current) clearTimeout(springRef.current); const paths = JSON.parse(ev.dataTransfer.getData('text/pulse-paths') || '[]'); if (!paths.length || !e.isDir) return; const bodies = paths.map((p: string) => ({ op: ev.altKey ? 'copy' : 'move', from: p, to: joinPath(e.path, p.split(/[\\/]/).pop() ?? '') })); void proposeFsMany(bodies, (ev.altKey ? t('fsCopyTo') : t('fsMoveTo')) + ' → ' + e.name) }} onDoubleClick={() => { if (archive) { if (e.isDir) void openArchive(archive.path, archive.kind, (archive.inner ? archive.inner + '/' : '') + e.name); else void openArchiveEntry(e) } else if (e.isDir) void load(e.path); else void proposeFs({ op: 'open', path: e.path }) }} onClick={() => { setCursor(i); if (archive) return; if (e.isDir) void load(e.path); else void openEntry(e) }} onContextMenu={ev => { ev.preventDefault(); setCursor(i); setMenu({ x: ev.clientX, y: ev.clientY, entry: e }) }}>
                     <td><input type="checkbox" className="p-check" checked={sel.has(e.path)} onChange={ev => { const n = new Set(sel); if (ev.target.checked) n.add(e.path); else n.delete(e.path); setSel(n) }} /></td>
                     <td className="nm">
                       {renaming === e.path ? (
@@ -677,10 +762,45 @@ export function FilesPanel({ t }: { t: T }) {
         <span>{t('fsKeysHint')}</span>
         <span>{compact ? t('compact') : t('comfort')}</span>
       </div>
+      {dual ? (
+        <div className="p-pane2">
+          <div className="p-cmdbar"><input className="p-addr" value={cwd2} onChange={e => setCwd2(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void load2(cwd2) }} /><button className="p-btn mini" onClick={() => void load2(cwd2)}>{t('fsEnter')}</button></div>
+          <div className="p-scroll"><table className="p-table"><tbody>{(showHidden ? entries2 : entries2.filter(e => !e.name.startsWith('.'))).map(e => <tr key={e.path} onDoubleClick={() => e.isDir ? void load2(e.path) : undefined}><td className="nm"><span className={'p-kind ' + kindClass(e)}><GridIcon kind={gridKind(e)} /></span>{e.name}</td><td className="n">{fmtSize(e.size)}</td></tr>)}</tbody></table></div>
+        </div>
+      ) : null}
+      {diffRes ? (
+        <div className="p-modal-mask" onClick={() => setDiffRes(null)}>
+          <div className="p-modal" onClick={ev => ev.stopPropagation()}>
+            <div className="p-lab">{t('fsCompare')} · {cwd} ↔ {cwd2}</div>
+            <div className="p-scroll" style={{ maxHeight: 320 }}>
+              <div className="p-note">{t('fsOnlyA')} ({diffRes.onlyA?.length ?? 0})</div>
+              {(diffRes.onlyA ?? []).slice(0, 60).map((n: string) => <div key={'a' + n} className="p-mono" style={{ fontSize: 10 }}>{n}</div>)}
+              <div className="p-note">{t('fsOnlyB')} ({diffRes.onlyB?.length ?? 0})</div>
+              {(diffRes.onlyB ?? []).slice(0, 60).map((n: string) => <div key={'b' + n} className="p-mono" style={{ fontSize: 10 }}>{n}</div>)}
+              <div className="p-note">{t('fsDiffer')} ({diffRes.differ?.length ?? 0})</div>
+              {(diffRes.differ ?? []).slice(0, 60).map((n: string) => <div key={'d' + n} className="p-mono" style={{ fontSize: 10 }}>{n}</div>)}
+            </div>
+            <div className="p-modal-actions"><button className="p-btn" onClick={() => setDiffRes(null)}>{t('close')}</button></div>
+          </div>
+        </div>
+      ) : null}
+      {shelfOpen ? (
+        <div className="p-shelf">
+          <div className="p-lab">{t('fsShelf')} · {shelf.length}</div>
+          {shelf.map(p => <div key={p} className="p-shelfrow"><span className="p-mono" style={{ fontSize: 10, flex: 1, overflow: 'hidden', textOverflow: 'ellipsis' }}>{p}</span><button className="p-btn mini" onClick={() => setShelf(s => { const n = s.filter(x => x !== p); saveLS('shelf', n); return n })}>×</button></div>)}
+          <div className="p-modal-actions">
+            <button className="p-btn mini primary" onClick={() => { const bodies = shelf.map(p => ({ op: 'copy', from: p, to: joinPath(cwd, p.split(/[\\/]/).pop() ?? '') })); void proposeFsMany(bodies, t('fsCopyTo') + ' × ' + bodies.length) }}>{t('fsCopyHere')}</button>
+            <button className="p-btn mini" onClick={() => { setShelf([]); saveLS('shelf', []) }}>{t('fsClear')}</button>
+          </div>
+        </div>
+      ) : null}
       {menu ? (
         <div className="p-menu-mask" onClick={() => setMenu(null)} onContextMenu={ev => { ev.preventDefault(); setMenu(null) }}>
           <div className="p-menu" style={{ left: Math.min(menu.x, window.innerWidth - 220), top: Math.min(menu.y, window.innerHeight - 320) }} onClick={ev => ev.stopPropagation()}>
             <button onClick={() => { setMenu(null); void openEntry(menu.entry) }}>{t('fsPreview')}</button>
+            <button onClick={() => { setMenu(null); openTab(menu.entry.isDir ? menu.entry.path : cwd) }}>{t('fsNewTab')}</button>
+            {['zip', 'tar', 'tgz'].includes(menu.entry.ext) ? <button onClick={() => { setMenu(null); void openArchive(menu.entry.path, menu.entry.ext === 'zip' ? 'zip' : 'tar') }}>{t('fsAsFolder')}</button> : null}
+            <button onClick={() => { setMenu(null); setShelf(s => { const n = [...s.filter(x => x !== menu.entry.path), menu.entry.path]; saveLS('shelf', n); return n }) }}>{t('fsAddShelf')}</button>
             <button onClick={() => { setMenu(null); void proposeFs({ op: 'open', path: menu.entry.path }) }}>{t('fsLocalOpen')}</button>
             <button onClick={() => { setMenu(null); void proposeFs({ op: 'reveal', path: menu.entry.path }) }}>{navigator.platform.includes('Mac') ? t('fsFinder') : t('fsRevealFolder')}</button>
             <button onClick={() => { setMenu(null); void navigator.clipboard?.writeText(menu.entry.path); setNotice(t('pvCopied')) }}>{t('pvCopy')}</button>

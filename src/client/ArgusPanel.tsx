@@ -26,18 +26,28 @@ export function ArgusGlobalPage(props: { t: T }) {
 const fmt = (v: unknown, d = 1): string => (typeof v === 'number' && Number.isFinite(v) ? v.toFixed(d) : '—')
 const heat = (v: number, hi: number, mid: number) => (v > hi ? 'h4' : v > mid ? 'h3' : v > mid / 3 ? 'h2' : '')
 
-function Spark({ values }: { values: (number | null)[] }) {
+const loadLS = (k: string, d: any) => { try { const v = localStorage.getItem('pulse.' + k); return v == null ? d : JSON.parse(v) } catch { return d } }
+const saveLS = (k: string, v: any) => { try { localStorage.setItem('pulse.' + k, JSON.stringify(v)) } catch { /* ignore */ } }
+
+function Spark({ values, unit }: { values: (number | null)[]; unit?: string }) {
+  const [tip, setTip] = useState<{ x: number; v: number } | null>(null)
   const vals = values.filter((v): v is number => typeof v === 'number')
   if (vals.length < 2) return null
   const max = Math.max(...vals, 1)
   const pts = values.map((v, i) => (i / (values.length - 1)) * 100 + ',' + (34 - ((typeof v === 'number' ? v : 0) / max) * 30))
   const last = values[values.length - 1]
   return (
-    <svg className="p-spark" viewBox="0 0 100 36" preserveAspectRatio="none">
-      <polygon className="area" points={'0,36 ' + pts.join(' ') + ' 100,36'} />
-      <polyline points={pts.join(' ')} />
-      <circle className="end" cx="100" cy={34 - ((typeof last === 'number' ? last : 0) / max) * 30} r="2" />
-    </svg>
+    <span style={{ position: 'relative', display: 'block' }}>
+      <svg className="p-spark" viewBox="0 0 100 36" preserveAspectRatio="none"
+        onMouseMove={e => { const r = (e.currentTarget as SVGSVGElement).getBoundingClientRect(); const i = Math.round(((e.clientX - r.left) / r.width) * (values.length - 1)); const v = values[i]; if (typeof v === 'number') setTip({ x: (i / (values.length - 1)) * 100, v }) }}
+        onMouseLeave={() => setTip(null)}>
+        <polygon className="area" points={'0,36 ' + pts.join(' ') + ' 100,36'} />
+        <polyline points={pts.join(' ')} />
+        <circle className="end" cx="100" cy={34 - ((typeof last === 'number' ? last : 0) / max) * 30} r="2" />
+        {tip ? <line x1={tip.x} x2={tip.x} y1="0" y2="36" stroke="var(--dsw-alias-label-tertiary, #adb2b8)" strokeWidth="0.4" /> : null}
+      </svg>
+      {tip ? <span className="p-chip" style={{ position: 'absolute', left: Math.min(80, tip.x) + '%', top: -18, zIndex: 5 }}>{fmt(tip.v, 1)}{unit ?? ''}</span> : null}
+    </span>
   )
 }
 
@@ -87,6 +97,8 @@ export function ArgusPanel({ t }: { t: T }) {
   const [customFrom, setCustomFrom] = useState('')
   const [customTo, setCustomTo] = useState('')
   const [follow, setFollow] = useState(true)
+  const [hiddenDev, setHiddenDev] = useState<string[]>(loadLS('hiddenDev', []))
+  const procBuf = useRef<Record<number, number[]>>({})
   const liveBuf = useRef<Record<string, number[]>>({ cpu: [], memory: [], diskRead: [], diskWrite: [], netRx: [], netTx: [] })
 
   const loadOverview = useCallback(async () => {
@@ -114,7 +126,7 @@ export function ArgusPanel({ t }: { t: T }) {
   useEffect(() => {
     if (tab !== 'processes') return
     const load = async () => {
-      try { const v = await get('/processes', { sort, limit: compact ? 100 : 40, name: filter }); setRows(v?.processes ?? []); setErr(null) } catch (e) { setErr(errorMessage(e)) }
+      try { const v = await get('/processes', { sort, limit: compact ? 100 : 40, name: filter }); setRows(v?.processes ?? []); setErr(null); for (const r of v?.processes ?? []) { const b = procBuf.current[r.pid] ?? []; procBuf.current[r.pid] = [...b, r.cpuPercent ?? 0].slice(-40) } } catch (e) { setErr(errorMessage(e)) }
     }
     void load()
     if (paused) return
@@ -164,6 +176,7 @@ export function ArgusPanel({ t }: { t: T }) {
     return () => clearTimeout(id)
   }, [notice])
 
+  const toggleDev = (k: string) => setHiddenDev(h => { const n = h.includes(k) ? h.filter(x => x !== k) : [...h, k]; saveLS('hiddenDev', n); return n })
   const proposeSys = async (body: any) => {
     setBusy(true); setErr(null)
     try { const p = await post('/sys/propose', body); setConfirm({ nonces: [p.nonce], summary: p.summary }) }
@@ -298,7 +311,7 @@ export function ArgusPanel({ t }: { t: T }) {
                 {memDetail?.wired != null ? <span className="p-chip"><b>{fmt(memDetail.wired / 1073741824, 1)}</b> GiB {t('wired')}</span> : null}
               </div>
             </div>
-            {(gpuList.length ?? 0) > 0 ? (
+            {!hiddenDev.includes('gpu') && (gpuList.length ?? 0) > 0 ? (
               <div className="p-card c-gpu">
                 <div className="p-lab">GPU</div>
                 <div className="p-big">{fmt(gpuList[0]?.usagePercent ?? 0, 0)}<small>%</small></div>
@@ -306,7 +319,7 @@ export function ArgusPanel({ t }: { t: T }) {
                 <Spark values={sparkVals('cpu')} />
               </div>
             ) : null}
-            <div className="p-card c-net">
+            {!hiddenDev.includes('net') ? <div className="p-card c-net">
               <div className="p-lab"><span className="p-tag">NET</span>
                 <select className="p-select" style={{ height: 22, fontSize: 10 }} value={netIdx} onChange={e => setNetIdx(Number(e.target.value))}>
                   {nets.map((n: any, i: number) => <option key={i} value={i}>{n.name}</option>)}
@@ -314,9 +327,9 @@ export function ArgusPanel({ t }: { t: T }) {
               </div>
               <div className="p-big" style={{ fontSize: 22 }}>↓ {fmt(net.receiveKiBps, 0)}<small> KiB/s</small></div>
               <div className="p-sub">↑ {fmt(net.sendKiBps, 0)} KiB/s</div>
-              <Spark values={sparkVals('netRx')} />
-            </div>
-            <div className={'p-card c-disk' + ((ov?.gpus?.length ?? 0) > 0 ? '' : ' wide')}>
+              <Spark values={sparkVals('netRx')} unit=" KiB/s" />
+            </div> : null}
+            {!hiddenDev.includes('disk') ? <div className={'p-card c-disk' + ((ov?.gpus?.length ?? 0) > 0 ? '' : ' wide')}>
               <div className="p-lab"><span className="p-tag">DISK</span>
                 <select className="p-select" style={{ height: 22, fontSize: 10 }} value={diskIdx} onChange={e => setDiskIdx(Number(e.target.value))}>
                   {disks.map((d: any, i: number) => <option key={i} value={i}>{d.name || d.mount}</option>)}
@@ -324,8 +337,8 @@ export function ArgusPanel({ t }: { t: T }) {
               </div>
               <div className="p-big" style={{ fontSize: 22 }}>{fmt(disk.readKiBps, 0)}<small> R KiB/s</small></div>
               <div className="p-sub">W {fmt(disk.writeKiBps, 0)} KiB/s · {fmt((disk.availableBytes ?? 0) / 1073741824, 0)} GiB free{diskInfo?.ssd != null ? (diskInfo.ssd ? ' · SSD' : ' · HDD') : ''}{diskInfo?.smart ? ' · SMART ' + diskInfo.smart : ''}</div>
-              <Spark values={sparkVals('diskRead')} />
-            </div>
+              <Spark values={sparkVals('diskRead')} unit=" KiB/s" />
+            </div> : null}
             <div className="p-card c-proc">
               <div className="p-lab">{t('processes')} · top 5 <button className="p-more" onClick={() => setTab('processes')}>{t('viewAll').replace('{n}', String(ov?.processes?.count ?? rows.length))}</button></div>
               <table className="p-table">
@@ -395,6 +408,7 @@ export function ArgusPanel({ t }: { t: T }) {
                     </div>
                     {detail.exe ?? ''} · parent {detail.parentPid ?? '—'} · children {(detail.children ?? []).length} · {detail.status}
                     {extra ? <span> · {t('user')} {extra.user ?? '—'} · {t('fds')} {extra.fds ?? '—'}{extra.hasWindow ? ' · ' + t('hasWindow') : ''}</span> : null}
+                    {(procBuf.current[detail.pid] ?? []).length > 1 ? <div style={{ width: 220, marginTop: 6 }}><Spark values={procBuf.current[detail.pid]} /></div> : null}
                     {detail.cmd?.length ? <div className="p-mono" style={{ fontSize: 10, marginTop: 4 }}>{detail.cmd.join(' ')}</div> : null}
                     {(extra?.connections ?? []).length ? <div className="p-mono" style={{ fontSize: 10, marginTop: 4 }}>{extra.connections.slice(0, 12).map((c: any, i: number) => <div key={i}>{c.proto} {c.local} {c.remote ?? ''} {c.state ?? ''}</div>)}</div> : null}
                   </td></tr>
@@ -481,6 +495,9 @@ export function ArgusPanel({ t }: { t: T }) {
         <span>{t('sampleAge')}: {fmt(ov?.sampleAgeSeconds)}s</span>
         <span>{ov?.processes?.count ?? '—'} {t('processes')}</span>
         <span>{t('uptime')} {fmt(ov?.uptimeHours, 0)}{t('hours')}</span>
+        <span style={{ display: 'inline-flex', gap: 4 }}>
+          {['net', 'disk', 'gpu'].map(k => <button key={k} className="p-btn mini" style={{ opacity: hiddenDev.includes(k) ? 0.4 : 1 }} onClick={() => toggleDev(k)}>{k.toUpperCase()}</button>)}
+        </span>
         <span>{leaks.length} ALERTS</span>
         {batt?.percent != null ? <span>{t('battery')} {fmt(batt.percent, 0)}%{batt.charging ? ' ⚡' : batt.onAC ? ' 🔌' : ''}</span> : null}
         <span>{compact ? t('compact') : t('comfort')}</span>
