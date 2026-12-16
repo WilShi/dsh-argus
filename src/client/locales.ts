@@ -277,6 +277,10 @@ export const zh: Record<string, string> = {
   fsCopyHere: '复制到当前',
   fsTabName: '标签名',
   fsEnter: '进入',
+  ioPriority: 'IO 优先级',
+  memPriority: '内存优先级',
+  physical: '物理核',
+  perCoreFreq: '每核 GHz',
 }
 
 export const en: Record<string, string> = {
@@ -557,4 +561,8 @@ export const en: Record<string, string> = {
   fsCopyHere: 'Copy here',
   fsTabName: 'Tab name',
   fsEnter: 'Go',
+  ioPriority: 'IO priority',
+  memPriority: 'Mem priority',
+  physical: 'physical',
+  perCoreFreq: 'per-core GHz',
 }

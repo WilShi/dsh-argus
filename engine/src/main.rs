@@ -128,6 +128,8 @@ fn overview(s: &Shared) -> Value {
             "name": cpus.first().map(|c| c.brand().to_string()).unwrap_or_default(),
             "frequencyMhz": cpus.first().map(|c| c.frequency()).unwrap_or(0),
             "cores": cpus.len(),
+            "physicalCores": sysinfo::System::physical_core_count().unwrap_or(0),
+            "perCoreFreq": cpus.iter().map(|c| c.frequency()).collect::<Vec<_>>(),
         },
         "memory": {
             "totalMiB": s.sys.total_memory() / 1048576,
@@ -334,7 +336,7 @@ fn do_op(s: &mut Shared, p: &Value) -> Result<Value, Value> {
             return if pr.kill() { Ok(json!({"ok": true})) } else { Err(err("kill-failed", "process not killed".into())) };
         }
     }
-    if !["priority", "eco", "suspend", "resume"].contains(&op) {
+    if !["priority", "eco", "suspend", "resume", "io_priority", "mem_priority"].contains(&op) {
         return Err(err("bad-op", format!("unknown op {op}")));
     }
     #[cfg(windows)]
@@ -363,7 +365,30 @@ fn do_op(s: &mut Shared, p: &Value) -> Result<Value, Value> {
                     unsafe { SetPriorityClass(h, flag) }.map(|_| json!({"ok": true})).map_err(|e| err("priority-failed", e.to_string()))
                 }
             }
-            "eco" => {
+        "io_priority" | "mem_priority" => {
+            #[cfg(windows)]
+            {
+                use windows::Win32::System::Threading::{OpenProcess, SetProcessInformation, ProcessMemoryPriority, MEMORY_PRIORITY_INFORMATION, PROCESS_INFORMATION_CLASS, PROCESS_SET_INFORMATION};
+                #[repr(C)]
+                struct IoPriorityInfo { IoPriority: u32 }
+                let pid = p.get("pid").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
+                let val = p.get("value").and_then(|v| v.as_u64()).unwrap_or(2) as u32;
+                let h = unsafe { OpenProcess(PROCESS_SET_INFORMATION, false, pid) }.map_err(|e| err("op-io", e.to_string()))?;
+                let ok = if op == "io_priority" {
+                    let info = IoPriorityInfo { IoPriority: val };
+                    unsafe { SetProcessInformation(h, PROCESS_INFORMATION_CLASS(33), &info as *const _ as *const _, std::mem::size_of::<IoPriorityInfo>() as u32) }.is_ok()
+                } else {
+                    let info = MEMORY_PRIORITY_INFORMATION { MemoryPriority: windows::Win32::System::Threading::MEMORY_PRIORITY(val) };
+                    unsafe { SetProcessInformation(h, ProcessMemoryPriority, &info as *const _ as *const _, std::mem::size_of::<MEMORY_PRIORITY_INFORMATION>() as u32) }.is_ok()
+                };
+                unsafe { let _ = windows::Win32::Foundation::CloseHandle(h); }
+                if !ok { return Err(err("op-failed", "SetProcessInformation failed".into())); }
+                return Ok(json!({"ok": true, "pid": pid, "value": val}));
+            }
+            #[cfg(not(windows))]
+            { return Err(err("bad-op", "io/mem priority is Windows-only".into())); }
+        }
+        "eco" => {
                 let on = p.get("on").and_then(|v| v.as_bool()).unwrap_or(true);
                 let mut state = PROCESS_POWER_THROTTLING_STATE { ControlMask: PROCESS_POWER_THROTTLING_EXECUTION_SPEED, StateMask: if on { PROCESS_POWER_THROTTLING_EXECUTION_SPEED } else { 0 }, ..Default::default() };
                 unsafe { SetProcessInformation(h, ProcessPowerThrottling, &mut state as *mut _ as *mut _, std::mem::size_of::<PROCESS_POWER_THROTTLING_STATE>() as u32) }

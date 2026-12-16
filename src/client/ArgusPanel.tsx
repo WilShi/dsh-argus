@@ -291,6 +291,8 @@ export function ArgusPanel({ t }: { t: T }) {
                 {(ov?.cpu?.frequencyMhz ?? 0) > 0 ? <span className="p-chip"><b>{fmt(ov?.cpu?.frequencyMhz, 0)}</b> MHz</span> : null}
                 {(() => { const t = (ov?.temperatures ?? []).map((x: any) => x.celsius).filter((c: number) => Number.isFinite(c) && c > 0 && c < 110); return t.length ? <span className="p-chip"><b>{fmt(Math.max(...t), 0)}</b> °C</span> : null })()}
                 <span className="p-chip"><b>{ov?.cpu?.cores ?? '—'}</b> {t('cores')}</span>
+                {(ov?.cpu?.physicalCores ?? 0) > 0 ? <span className="p-chip"><b>{ov?.cpu?.physicalCores}</b> {t('physical')}</span> : null}
+                {(ov?.cpu?.perCoreFreq ?? []).length > 1 ? <span className="p-chip">{t('perCoreFreq')} {(ov?.cpu?.perCoreFreq ?? []).map((f: number) => fmt(f / 1000, 1)).join('/')}</span> : null}
               </div>
             </div>
             <div className="p-card c-mem">
@@ -405,6 +407,16 @@ export function ArgusPanel({ t }: { t: T }) {
                       <button className="p-btn mini" onClick={() => void proposeMany([{ op: 'eco', pid: detail.pid }], t('eco') + ' ' + detail.name)}>{t('eco')}</button>
                       <button className="p-btn mini" onClick={() => void proposeMany([{ op: 'suspend', pid: detail.pid }], t('suspend') + ' ' + detail.name)}>{t('suspend')}</button>
                       <button className="p-btn mini" onClick={() => void proposeMany([{ op: 'resume', pid: detail.pid }], t('resume') + ' ' + detail.name)}>{t('resume')}</button>
+                      {navigator.platform.includes('Win') ? (
+                        <>
+                          <select className="p-select" style={{ height: 22, fontSize: 10 }} defaultValue="2" onChange={e => void proposeMany([{ op: 'io_priority', pid: detail.pid, value: Number(e.target.value) }], t('ioPriority') + ' ' + detail.name)}>
+                            <option value="0">{t('ioPriority')} 0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option>
+                          </select>
+                          <select className="p-select" style={{ height: 22, fontSize: 10 }} defaultValue="5" onChange={e => void proposeMany([{ op: 'mem_priority', pid: detail.pid, value: Number(e.target.value) }], t('memPriority') + ' ' + detail.name)}>
+                            <option value="0">{t('memPriority')} 0</option><option value="3">3</option><option value="5">5</option>
+                          </select>
+                        </>
+                      ) : null}
                     </div>
                     {detail.exe ?? ''} · parent {detail.parentPid ?? '—'} · children {(detail.children ?? []).length} · {detail.status}
                     {extra ? <span> · {t('user')} {extra.user ?? '—'} · {t('fds')} {extra.fds ?? '—'}{extra.hasWindow ? ' · ' + t('hasWindow') : ''}</span> : null}
@@ -467,6 +479,11 @@ export function ArgusPanel({ t }: { t: T }) {
                 <tbody>{services.filter((s: any) => !svcFilter || String(s.name).toLowerCase().includes(svcFilter.toLowerCase())).slice(0, 80).map((s: any, i: number) => (
                   <tr key={i}><td className="nm">{s.name}</td><td>{s.state}</td><td>{s.startType ?? '—'}</td>
                     <td className="n">
+                      {navigator.platform.includes('Win') ? (
+                        <select className="p-select" style={{ height: 20, fontSize: 10, marginRight: 4 }} value={s.startType ?? 'demand'} onChange={e => void proposeSys({ kind: 'service', op: 'set_start_type', name: s.name, startType: e.target.value })}>
+                          <option value="auto">auto</option><option value="demand">demand</option><option value="disabled">disabled</option>
+                        </select>
+                      ) : null}
                       <button className="p-btn mini" onClick={() => void proposeSys({ kind: 'service', op: s.state === 'running' || s.state === 'Running' ? 'stop' : 'start', name: s.name })}>{s.state === 'running' || s.state === 'Running' ? t('stop') : t('start')}</button>{' '}
                       <button className="p-btn mini danger" onClick={() => void proposeSys({ kind: 'service', op: 'delete', name: s.name })}>{t('delete')}</button>
                     </td></tr>

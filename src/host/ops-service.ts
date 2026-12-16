@@ -7,7 +7,7 @@ export interface OpsDeps { bridge: PulseBridge; nonces: { propose: (p: any) => a
 export function createOpsService(deps: OpsDeps) {
   const propose = async (body: any) => {
     const op: OpKind = body?.op
-    if (!['kill', 'priority', 'eco', 'suspend', 'resume'].includes(op)) throw Object.assign(new Error('op must be kill, priority, eco, suspend, resume'), { code: 'bad-op' })
+    if (!['kill', 'priority', 'eco', 'suspend', 'resume', 'io_priority', 'mem_priority'].includes(op)) throw Object.assign(new Error('op not allowed'), { code: 'bad-op' })
     const pid = validatePid(body.pid)
     let priority: PriorityClass | undefined
     if (op === 'priority') priority = validatePriority(body.priority)
