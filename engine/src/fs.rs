@@ -143,6 +143,22 @@ pub fn op(params: &Value) -> Result<Value, Value> {
             std::process::Command::new(cmd).arg(&p).spawn().map_err(|e| super::err("fs-io", e.to_string()))?;
             Ok(json!({"ok": true, "path": p.to_string_lossy()}))
         }
+        "terminal" => {
+            let p = get("path").ok_or_else(|| super::err("bad-request", "path required".into()))?;
+            if !p.is_dir() { return Err(super::err("fs-io", "not a directory".into())); }
+            #[cfg(target_os = "macos")]
+            let r = std::process::Command::new("open").args(["-a", "Terminal", &p.to_string_lossy()]).spawn();
+            #[cfg(target_os = "windows")]
+            let r = std::process::Command::new("cmd.exe").args(["/c", "start", "", "wt.exe", "-d", &p.to_string_lossy()]).spawn()
+                .or_else(|_| std::process::Command::new("cmd.exe").args(["/c", "start", "", "cmd.exe", "/K", &format!("cd /d {}", p.to_string_lossy())]).spawn());
+            #[cfg(all(unix, not(target_os = "macos")))]
+            let r = std::process::Command::new("x-terminal-emulator").arg(format!("--working-directory={}", p.to_string_lossy())).spawn()
+                .or_else(|_| std::process::Command::new("gnome-terminal").arg(format!("--working-directory={}", p.to_string_lossy())).spawn())
+                .or_else(|_| std::process::Command::new("konsole").arg("--workdir").arg(p.as_os_str()).spawn())
+                .or_else(|_| std::process::Command::new("xterm").arg("-e").arg(format!("cd {} && $SHELL", p.to_string_lossy())).spawn());
+            r.map_err(|e| super::err("fs-io", e.to_string()))?;
+            Ok(json!({"ok": true, "path": p.to_string_lossy()}))
+        }
         "reveal" => {
             let p = get("path").ok_or_else(|| super::err("bad-request", "path required".into()))?;
             if !p.exists() { return Err(super::err("fs-io", "no such file".into())); }

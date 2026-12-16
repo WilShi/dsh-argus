@@ -105,6 +105,8 @@ export function createApiHandler(deps: ApiDeps) {
           case '/api/sys/disk': return sendJson(res, 200, await deps.bridge.call('disk_detail', { path: q.get('path') ?? '/' }))
           case '/api/process/extra': return sendJson(res, 200, await deps.bridge.call('process_extra', { pid: clampInt(q.get('pid'), 0, 0, 4_194_304) }))
           case '/api/fs/diff': return sendJson(res, 200, await deps.bridge.call('dir_diff', { a: q.get('a') ?? '', b: q.get('b') ?? '' }))
+          case '/api/fs/grep': return sendJson(res, 200, await deps.bridge.call('fs_grep', { root: q.get('root') ?? '', query: q.get('query') ?? '', limit: clampInt(q.get('limit'), 100, 1, 300) }))
+          case '/api/fs/hash': return sendJson(res, 200, await deps.bridge.call('fs_hash', { path: q.get('path') ?? '', algo: q.get('algo') ?? 'sha256' }))
           case '/api/fs/search2': return sendJson(res, 200, await deps.bridge.call('fs_search2', { root: q.get('root') ?? '', query: q.get('query') ?? '', kind: q.get('kind') ?? undefined, minSize: q.get('minSize') ? Number(q.get('minSize')) : undefined, maxSize: q.get('maxSize') ? Number(q.get('maxSize')) : undefined, sinceDays: q.get('sinceDays') ? Number(q.get('sinceDays')) : undefined, regex: q.get('regex') === '1', limit: clampInt(q.get('limit'), 200, 1, 500) }))
           case '/api/fs/office': return sendJson(res, 200, await officePreview(q.get('path') ?? ''))
           case '/api/fs/tar': return sendJson(res, 200, tarList(q.get('path') ?? ''))

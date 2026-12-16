@@ -99,6 +99,9 @@ export function ArgusPanel({ t }: { t: T }) {
   const [follow, setFollow] = useState(true)
   const [hiddenDev, setHiddenDev] = useState<string[]>(loadLS('hiddenDev', []))
   const procBuf = useRef<Record<number, number[]>>({})
+  const devBuf = useRef<Record<string, number[]>>({ diskR: [], diskW: [], netRx: [], netTx: [], batt: [] })
+  const [timeline, setTimeline] = useState<any[]>([])
+  const [devCurves, setDevCurves] = useState(false)
   const liveBuf = useRef<Record<string, number[]>>({ cpu: [], memory: [], diskRead: [], diskWrite: [], netRx: [], netTx: [] })
 
   const loadOverview = useCallback(async () => {
@@ -113,6 +116,13 @@ export function ArgusPanel({ t }: { t: T }) {
       push('diskWrite', (v?.disks ?? []).reduce((a: number, d: any) => a + (d.writeKiBps ?? 0), 0))
       push('netRx', (v?.networkAdapters ?? []).reduce((a: number, n: any) => a + (n.receiveKiBps ?? 0), 0))
       push('netTx', (v?.networkAdapters ?? []).reduce((a: number, n: any) => a + (n.sendKiBps ?? 0), 0))
+      const db = devBuf.current
+      const dpush = (k: string, val: number) => { db[k] = [...(db[k] ?? []), val].slice(-120) }
+      const d0 = (v?.disks ?? [])[diskIdx] ?? (v?.disks ?? [])[0]
+      const n0 = (v?.networkAdapters ?? [])[netIdx] ?? (v?.networkAdapters ?? [])[0]
+      dpush('diskR', d0?.readKiBps ?? 0); dpush('diskW', d0?.writeKiBps ?? 0)
+      dpush('netRx', n0?.receiveKiBps ?? 0); dpush('netTx', n0?.sendKiBps ?? 0)
+      if (batt?.percent != null) dpush('batt', batt.percent)
     } catch (e) { setErr(errorMessage(e)) }
   }, [])
   useEffect(() => {
@@ -120,7 +130,7 @@ export function ArgusPanel({ t }: { t: T }) {
     void get('/processes', { sort: 'cpu', limit: 5 }).then(v => setRows(v?.processes ?? [])).catch(() => undefined)
     void get('/history', { keys: 'cpu,memory,diskRead,diskWrite,netRx,netTx', minutes: 60, points: 90 }).then(setSeries).catch(() => undefined)
     if (paused) return
-    const id = setInterval(loadOverview, 5000)
+    const id = setInterval(() => { if (!document.hidden) void loadOverview() }, 5000)
     return () => clearInterval(id)
   }, [loadOverview, paused])
   useEffect(() => {
@@ -130,7 +140,7 @@ export function ArgusPanel({ t }: { t: T }) {
     }
     void load()
     if (paused) return
-    const id = setInterval(load, 4000)
+    const id = setInterval(() => { if (!document.hidden) void load() }, 4000)
     return () => clearInterval(id)
   }, [tab, sort, filter, compact, paused])
   useEffect(() => {
@@ -147,17 +157,25 @@ export function ArgusPanel({ t }: { t: T }) {
     void get('/sys/memory').then(setMemDetail).catch(() => undefined)
     void get('/sys/gpus').then(v => setGpuList(v?.gpus ?? [])).catch(() => undefined)
     void get('/sys/battery').then(setBatt).catch(() => undefined)
+    const bid = setInterval(() => { if (!document.hidden) void get('/sys/battery').then(setBatt).catch(() => undefined) }, 60000)
+    return () => clearInterval(bid)
   }, [])
   useEffect(() => {
-    if (disk?.mount || disk?.name) void get('/sys/disk', { path: disk.mount ?? '/' }).then(setDiskInfo).catch(() => undefined)
-  }, [diskIdx, ov])
+    const d = (ov?.disks ?? [])[diskIdx]
+    if (d?.mount || d?.name) void get('/sys/disk', { path: d.mount ?? '/' }).then(setDiskInfo).catch(() => undefined)
+  }, [diskIdx, ov?.disks?.[diskIdx]?.mount])
   useEffect(() => {
     if (detail?.pid) void get('/process/extra', { pid: detail.pid }).then(setExtra).catch(() => setExtra(null))
     else setExtra(null)
   }, [detail])
   useEffect(() => {
+    if (tab !== 'history') return
+    void get('/events', { hours: Math.min(720, Math.max(1, Math.round(range / 60))) }).then(v => setTimeline(v?.timeline ?? [])).catch(() => setTimeline([]))
+  }, [tab, range])
+  useEffect(() => {
     if (tab !== 'history' || !follow) return
     const id = setInterval(() => {
+      if (document.hidden) return;
       void get('/history', { keys: keys.join(','), minutes: range, points: 90 }).then(setSeries).catch(() => undefined)
     }, 10000)
     return () => clearInterval(id)
@@ -433,7 +451,8 @@ export function ArgusPanel({ t }: { t: T }) {
           <div style={{ padding: '14px 20px', display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div className="p-toolbar" style={{ padding: 0 }}>
               <span className="p-note">{t('range')}</span>
-              <span className="p-seg">{[15, 60, 360, 1440].map(m => <button key={m} className={range === m ? 'on' : ''} onClick={() => setRange(m)}>{m < 60 ? m + 'm' : m / 60 + 'h'}</button>)}</span>
+              <span className="p-seg">{[15, 60, 360, 1440, 10080, 43200].map(m => <button key={m} className={range === m ? 'on' : ''} onClick={() => setRange(m)}>{m < 60 ? m + 'm' : m < 1440 ? m / 60 + 'h' : m / 1440 + 'd'}</button>)}</span>
+              <button className={'p-btn mini' + (devCurves ? ' primary' : '')} onClick={() => setDevCurves(!devCurves)}>{t('devCurves')}</button>
               <label className="p-note" style={{ display: 'inline-flex', gap: 4, alignItems: 'center', marginLeft: 12 }}>
                 <input type="checkbox" className="p-check" checked={follow} onChange={e => setFollow(e.target.checked)} />{t('follow')}
               </label>
@@ -443,8 +462,8 @@ export function ArgusPanel({ t }: { t: T }) {
               <button className="p-btn mini" onClick={() => {
                 if (!customFrom || !customTo) return
                 const mins = Math.max(1, Math.round((new Date(customTo).getTime() - new Date(customFrom).getTime()) / 60000))
-                setRange(Math.min(10080, mins))
-                void get('/history', { keys: keys.join(','), minutes: Math.min(10080, mins), points: 120 }).then(setSeries).catch(() => undefined)
+                setRange(Math.min(43200, mins))
+                void get('/history', { keys: keys.join(','), minutes: Math.min(43200, mins), points: 120 }).then(setSeries).catch(() => undefined)
               }}>{t('apply')}</button>
               <span className="p-note" style={{ marginLeft: 12 }}>{t('metrics')}</span>
               {['cpu', 'memory', 'diskRead', 'diskWrite', 'netRx', 'netTx', 'cpuTemp', 'cpuFreq', 'memAvailable', 'procCount'].map(k => (
@@ -464,6 +483,28 @@ export function ArgusPanel({ t }: { t: T }) {
               <div className="p-lab">{t('events')}</div>
               {events.length === 0 ? <div className="p-note">{t('noEvents')}</div> : events.map((e: any, i: number) => (
                 <div key={i} className="p-note">{new Date(e.from * 1000).toLocaleString()} → {new Date(e.to * 1000).toLocaleTimeString()} · {e.kind} peak {fmt(e.peak)}%</div>
+              ))}
+            </div>
+          </div>
+        ) : null}
+        {tab === 'history' && devCurves ? (
+          <div className="p-card">
+            <div className="p-lab">{t('devCurves')} · {disk?.name || disk?.mount || 'disk'} / {net?.name || 'net'}{batt?.percent != null ? ' / batt' : ''}</div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
+              <div><div className="p-note">disk R</div><Spark values={devBuf.current.diskR} unit=" KiB/s" /></div>
+              <div><div className="p-note">disk W</div><Spark values={devBuf.current.diskW} unit=" KiB/s" /></div>
+              <div><div className="p-note">net RX</div><Spark values={devBuf.current.netRx} unit=" KiB/s" /></div>
+              <div><div className="p-note">net TX</div><Spark values={devBuf.current.netTx} unit=" KiB/s" /></div>
+              {batt?.percent != null ? <div><div className="p-note">{t('battery')}</div><Spark values={devBuf.current.batt} unit="%" /></div> : null}
+            </div>
+          </div>
+        ) : null}
+        {tab === 'history' && timeline.length ? (
+          <div className="p-card">
+            <div className="p-lab">{t('eventsTimeline')} · {timeline.length}</div>
+            <div className="p-scroll" style={{ maxHeight: 200 }}>
+              {timeline.slice(-60).reverse().map((e: any, i: number) => (
+                <div key={i} className="p-shelfrow"><span className="p-tag">{e.kind}</span><span className="p-mono" style={{ fontSize: 10 }}>{new Date(e.ts * 1000).toLocaleString()}</span><span style={{ fontSize: 11, flex: 1 }}>{e.msg}</span></div>
               ))}
             </div>
           </div>

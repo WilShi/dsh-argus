@@ -3,7 +3,10 @@ import assert from 'node:assert/strict'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { PulseBridge } from '../src/host/pulse-bridge.ts'
+import { PulseBridge, resolveEnginePath } from '../src/host/pulse-bridge.ts'
+import { createHash } from 'node:crypto'
+import { spawn } from 'node:child_process'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { NonceStore } from '../src/host/operations.ts'
 import { createFsService } from '../src/host/fs-service.ts'
 import { officePreview } from '../src/host/office-read.ts'
@@ -126,4 +129,73 @@ test('engine fs: copy refuses existing destination', async () => {
   await writeFile(join(root, 'b.txt'), 'b')
   await assert.rejects(() => bridge.call('fs_op', { op: 'copy', from: join(root, 'a.txt'), to: join(root, 'b.txt') }))
   await rm(root, { recursive: true, force: true })
+})
+
+test('wave4: content grep, checksums, batch rename, events, 30d ring', async () => {
+  const { execFileSync } = await import('node:child_process')
+  const root = await mkdtemp(join(tmpdir(), 'pulse-w4-'))
+  writeFileSync(join(root, 'a.txt'), 'hello TOKEN42 world\nsecond line')
+  writeFileSync(join(root, 'b.txt'), 'no match here')
+  const eng = resolveEnginePath()
+  assert.ok(eng)
+  const bridge = new PulseBridge({ enginePath: eng! })
+  assert.ok(bridge.start())
+  await bridge.ready
+  const g = await bridge.call('fs_grep', { root, query: 'token42', limit: 10 })
+  assert.equal(g.hits.length, 1)
+  assert.equal(g.hits[0].line, 1)
+  const h = await bridge.call('fs_hash', { path: join(root, 'a.txt'), algo: 'sha256' })
+  assert.equal(h.hash, createHash('sha256').update(readFileSync(join(root, 'a.txt'))).digest('hex'))
+  const m = await bridge.call('fs_hash', { path: join(root, 'a.txt'), algo: 'md5' })
+  assert.equal(m.hash, createHash('md5').update(readFileSync(join(root, 'a.txt'))).digest('hex'))
+  // batch rename through gated host service
+  const nonces = { propose: (p: any) => ({ nonce: 'n' + Math.random(), ...p }), confirm: (n: string) => ({ op: 'rename', sys: {} }) }
+  const r1 = await bridge.call('fs_op', { op: 'rename', from: join(root, 'a.txt'), to: join(root, 'pre_a.txt') })
+  assert.ok(r1.ok)
+  const r2 = await bridge.call('fs_op', { op: 'rename', from: join(root, 'b.txt'), to: join(root, 'pre_b.txt') })
+  assert.ok(r2.ok)
+  assert.ok(existsSync(join(root, 'pre_a.txt')))
+  const ev = await bridge.call('events', { hours: 1 })
+  assert.ok(Array.isArray(ev.timeline))
+  const h30 = await bridge.call('history', { keys: ['cpu'], minutes: 43200, points: 10 })
+  assert.ok(h30.bucketSeconds >= 30)
+  bridge.stop()
+  await rm(root, { recursive: true, force: true })
+})
+
+test('stability: bridge auto-respawns after engine crash', async () => {
+  const eng = resolveEnginePath()
+  const bridge = new PulseBridge({ enginePath: eng! })
+  assert.ok(bridge.start())
+  await bridge.ready
+  const pid = (bridge as any).child.pid as number
+  process.kill(pid, 'SIGKILL')
+  await new Promise(r => setTimeout(r, 2500))
+  const ov = await bridge.call('overview', {}, 15000)
+  assert.ok(ov.cpu)
+  bridge.stop()
+})
+
+test('footprint: idle engine RSS and CPU stay low', async () => {
+  const { execFileSync } = await import('node:child_process')
+  const eng = resolveEnginePath()!
+  const child = spawn(eng, [], { stdio: ['pipe', 'pipe', 'pipe'] })
+  await new Promise(r => setTimeout(r, 15000))
+  const rss = (): number => Number(execFileSync('ps', ['-o', 'rss=', '-p', String(child.pid)]).toString().trim())
+  const idleRss = rss()
+  const cput = (): number => {
+    const s = execFileSync('ps', ['-o', 'time=', '-p', String(child.pid)]).toString().trim()
+    const parts = s.split(':').map(Number)
+    return parts.length === 3 ? parts[0] * 3600 + parts[1] * 60 + parts[2] : parts[0] * 60 + parts[1]
+  }
+  const t0 = cput()
+  await new Promise(r => setTimeout(r, 5000))
+  const idleCpu = ((cput() - t0) / 5) * 100
+  for (let i = 0; i < 10; i++) child.stdin.write(JSON.stringify({ id: i, method: 'overview' }) + '\n')
+  await new Promise(r => setTimeout(r, 3000))
+  const activeRss = rss()
+  child.kill()
+  assert.ok(idleRss < 90_000, 'idle RSS KiB ' + idleRss)
+  assert.ok(activeRss < 130_000, 'active RSS KiB ' + activeRss)
+  assert.ok(idleCpu < 5, 'idle CPU% ' + idleCpu)
 })

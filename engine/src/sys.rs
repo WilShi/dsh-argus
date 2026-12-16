@@ -133,6 +133,8 @@ pub fn disk_detail(path: &str) -> Value {
                         "Solid State" => { m.insert("ssd".into(), json!(v == "Yes")); }
                         "Protocol" => { m.insert("protocol".into(), json!(v)); }
                         "SMART Status" => { m.insert("smart".into(), json!(v)); }
+                        "Bytes Read" => { m.insert("bytesRead".into(), json!(v)); }
+                        "Bytes Written" => { m.insert("bytesWritten".into(), json!(v)); }
                         "Disk Size" => { m.insert("size".into(), json!(v)); }
                         _ => {}
                     }
@@ -146,6 +148,10 @@ pub fn disk_detail(path: &str) -> Value {
         let mut m = serde_json::Map::new();
         if let Ok(s) = std::fs::read_to_string("/sys/block/sda/device/model") { m.insert("model".into(), json!(s.trim())); }
         if let Ok(s) = std::fs::read_to_string("/sys/block/sda/queue/rotational") { m.insert("ssd".into(), json!(s.trim() == "0")); }
+        if let Ok(s) = std::fs::read_to_string("/sys/block/sda/stat") {
+            let f: Vec<&str> = s.split_whitespace().collect();
+            if f.len() >= 7 { m.insert("sectorsRead".into(), json!(f[2])); m.insert("sectorsWritten".into(), json!(f[6])); }
+        }
         return Value::Object(m);
     }
     #[cfg(windows)]
@@ -375,4 +381,58 @@ pub fn search_filtered(root: &str, query: &str, kind: Option<&str>, min_size: Op
         hits.push(json!({"name": name, "path": e.path().to_string_lossy(), "isDir": md.is_dir(), "size": size, "mtimeSecs": mtime, "ext": Path::new(&name).extension().map(|x| x.to_string_lossy().to_lowercase()).unwrap_or_default()}));
     }
     json!({"hits": hits, "visited": visited, "complete": visited <= 300_000 && hits.len() < limit})
+}
+
+pub fn grep_content(root: &str, query: &str, limit: usize) -> Value {
+    let q = query.to_lowercase();
+    if q.is_empty() { return json!({"hits": [], "scanned": 0}); }
+    let mut hits: Vec<Value> = Vec::new();
+    let mut scanned: usize = 0;
+    let mut bytes: u64 = 0;
+    let walker = walkdir::WalkDir::new(root).max_depth(6).follow_links(false).into_iter()
+        .filter_entry(|e| { let n = e.file_name().to_string_lossy(); !(n.starts_with('.') || n == "node_modules" || n == "target" || n == "Library" || n == "AppData" || n == "vendor-bin") });
+    for e in walker {
+        if hits.len() >= limit || scanned > 50_000 || bytes > 200_000_000 { break; }
+        let e = match e { Ok(e) => e, Err(_) => continue };
+        if !e.file_type().is_file() { continue; }
+        let md = match e.metadata() { Ok(m) => m, Err(_) => continue };
+        if md.len() > 1_048_576 { continue; }
+        scanned += 1;
+        let data = match std::fs::read(e.path()) { Ok(d) => d, Err(_) => continue };
+        bytes += data.len() as u64;
+        if data.iter().take(8000).any(|b| *b == 0) { continue; }
+        let text = String::from_utf8_lossy(&data);
+        let lower = text.to_lowercase();
+        if let Some(pos) = lower.find(&q) {
+            let line_no = text[..pos].matches('\n').count() + 1;
+            let line = text.lines().nth(line_no - 1).unwrap_or("").trim().to_string();
+            hits.push(json!({"path": e.path().to_string_lossy(), "line": line_no, "text": line.chars().take(200).collect::<String>()}));
+        }
+    }
+    json!({"hits": hits, "scanned": scanned, "complete": hits.len() < limit && scanned <= 50_000})
+}
+
+pub fn file_hash(path: &str, algo: &str) -> Value {
+    use std::io::Read;
+    let mut f = match std::fs::File::open(path) { Ok(f) => f, Err(e) => return json!({"error": e.to_string()}) };
+    let md = f.metadata().ok();
+    let size = md.map(|m| m.len()).unwrap_or(0);
+    if size > 2_147_483_648 { return json!({"error": "file too large"}); }
+    let mut buf = Vec::new();
+    if f.read_to_end(&mut buf).is_err() { return json!({"error": "read failed"}); }
+    let digest = match algo {
+        "md5" => format!("{:x}", md5::compute(&buf)),
+        "sha1" => {
+            let mut h = sha1_smol::Sha1::new();
+            h.update(&buf);
+            h.digest().to_string()
+        }
+        _ => {
+            use sha2::Digest;
+            let mut h = sha2::Sha256::new();
+            h.update(&buf);
+            format!("{:x}", h.finalize())
+        }
+    };
+    json!({"path": path, "algo": algo, "size": size, "hash": digest})
 }

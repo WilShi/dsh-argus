@@ -10,9 +10,19 @@ import { detectKind, parseCsv, prettyJson, mimeFor } from './preview.ts'
 type T = (key: string) => string
 type Entry = { name: string; path: string; isDir: boolean; size: number; mtimeSecs: number; ext: string }
 
-const fmtSize = (n: number): string => n > 1073741824 ? (n / 1073741824).toFixed(1) + ' GiB' : n > 1048576 ? (n / 1048576).toFixed(1) + ' MiB' : n > 1024 ? (n / 1024).toFixed(0) + ' KiB' : n + ' B'
+let SIZE_UNIT: 'KiB' | 'KB' = 'KiB'
+let DATE_ABS = false
+const fmtSize = (n: number): string => {
+  const b = SIZE_UNIT === 'KB' ? 1000 : 1024
+  const u = SIZE_UNIT === 'KB' ? ['B', 'KB', 'MB', 'GB'] : ['B', 'KiB', 'MiB', 'GiB']
+  if (n > b * b * b) return (n / (b * b * b)).toFixed(1) + ' ' + u[3]
+  if (n > b * b) return (n / (b * b)).toFixed(1) + ' ' + u[2]
+  if (n > b) return (n / b).toFixed(0) + ' ' + u[1]
+  return n + ' B'
+}
 const relTime = (secs: number): string => {
   if (!secs) return '—'
+  if (DATE_ABS) return new Date(secs * 1000).toLocaleString()
   const d = Date.now() / 1000 - secs
   if (d < 60) return '刚刚'
   if (d < 3600) return Math.floor(d / 60) + ' 分钟前'
@@ -83,6 +93,32 @@ export function FilesPanel({ t }: { t: T }) {
   const [fltDays, setFltDays] = useState('')
   const [fltRegex, setFltRegex] = useState(false)
   const [showFilters, setShowFilters] = useState(false)
+  const [contentMode, setContentMode] = useState(false)
+  const [grepHits, setGrepHits] = useState<any[]>([])
+  const [batchOpen, setBatchOpen] = useState(false)
+  const [batchMode, setBatchMode] = useState<'prefix' | 'suffix' | 'replace' | 'seq'>('prefix')
+  const [batchA, setBatchA] = useState('')
+  const [batchB, setBatchB] = useState('')
+  const [hashRes, setHashRes] = useState<any>(null)
+  const [colW, setColW] = useState<Record<string, number>>(loadLS('colW', {}))
+  const [units, setUnits] = useState<'KiB' | 'KB'>(loadLS('units', 'KiB'))
+  const [dateAbs, setDateAbs] = useState<boolean>(loadLS('dateAbs', false))
+  const [prefsOpen, setPrefsOpen] = useState(false)
+  const dragCol = useRef<{ key: string; x: number; w: number } | null>(null)
+  useEffect(() => { SIZE_UNIT = units; DATE_ABS = dateAbs }, [units, dateAbs])
+  const startColDrag = (key: string, e: any) => {
+    e.preventDefault(); e.stopPropagation()
+    dragCol.current = { key, x: e.clientX, w: colW[key] ?? (key === 'name' ? 320 : 110) }
+    const move = (ev: MouseEvent) => {
+      if (!dragCol.current) return
+      const w = Math.max(60, Math.min(640, dragCol.current.w + ev.clientX - dragCol.current.x))
+      setColW(c => ({ ...c, [dragCol.current!.key]: w }))
+    }
+    const up = () => { dragCol.current = null; window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); setColW(c => { saveLS('colW', c); return c }) }
+    window.addEventListener('mousemove', move); window.addEventListener('mouseup', up)
+  }
+  const colStyle = (key: string) => colW[key] ? { width: colW[key], minWidth: colW[key], maxWidth: colW[key] } : undefined
+  const dragHandle = (key: string) => <span className="p-coldrag" onMouseDown={e => startColDrag(key, e)} />
   const [tabs, setTabs] = useState<{ id: number; path: string; pinned: boolean }[]>(loadLS('tabs', [{ id: 1, path: '', pinned: false }]))
   const [activeTab, setActiveTab] = useState<number>(loadLS('activeTab', 1))
   const [dual, setDual] = useState<boolean>(loadLS('dual', false))
@@ -206,7 +242,8 @@ export function FilesPanel({ t }: { t: T }) {
     const last = undoStack[undoStack.length - 1]
     if (!last) return
     setUndoStack(u => u.slice(0, -1))
-    await proposeFs(last.reverse)
+    if (Array.isArray(last.reverse)) await proposeFsMany(last.reverse, t('fsUndo') + ' × ' + last.reverse.length)
+    else await proposeFs(last.reverse)
   }
   useEffect(() => {
     if (view !== 'columns') return
@@ -269,11 +306,17 @@ export function FilesPanel({ t }: { t: T }) {
   const doSearch = useCallback(async () => {
     if (query.trim().length < 2) { setHits(null); return }
     try {
+      if (contentMode) {
+        const g = await get('/fs/grep', { query: query.trim(), root: cwd, limit: 100 })
+        setGrepHits(g?.hits ?? []); setHits(null); setErr(null)
+        return
+      }
+      setGrepHits([])
       const v = await get('/fs/search2', { query: query.trim(), root: cwd, limit: 200, kind: fltKind || undefined, minSize: fltMin ? Number(fltMin) * 1048576 : undefined, sinceDays: fltDays ? Number(fltDays) : undefined, regex: fltRegex ? 1 : undefined })
       setHits(v?.hits ?? []); setErr(null)
       setRecentQ(r => { const n = [query.trim(), ...r.filter(x => x !== query.trim())].slice(0, 6); saveLS('rq', n); return n })
     } catch (e) { setErr(errorMessage(e)) }
-  }, [query, cwd, fltKind, fltMin, fltDays, fltRegex])
+  }, [query, cwd, fltKind, fltMin, fltDays, fltRegex, contentMode])
 
   const friendly = (e: unknown): string => {
     const msg = errorMessage(e)
@@ -304,13 +347,15 @@ export function FilesPanel({ t }: { t: T }) {
     setBusy(true)
     try {
       for (const n of confirm.nonces) await post('/fs/confirm', { nonce: n })
-      const metas = Array.isArray(confirm.meta) ? confirm.meta : [confirm.meta]
-      for (const m of metas) {
-        if (!m) continue
-        if (m.op === 'rename' || m.op === 'move') pushUndo(m.op, { op: m.op === 'rename' ? 'rename' : 'move', from: m.to, to: m.from })
-        else if (m.op === 'copy') pushUndo('copy', { op: 'delete', paths: [m.to] })
-        else if (m.op === 'mkdir') pushUndo('mkdir', { op: 'delete', paths: [m.path] })
-      }
+      const metas = (Array.isArray(confirm.meta) ? confirm.meta : [confirm.meta]).filter(Boolean)
+      const revs = metas.map((m: any) => {
+        if (m.op === 'rename' || m.op === 'move') return { op: m.op, from: m.to, to: m.from }
+        if (m.op === 'copy') return { op: 'delete', paths: [m.to] }
+        if (m.op === 'mkdir') return { op: 'delete', paths: [m.path] }
+        return null
+      }).filter(Boolean)
+      if (revs.length === 1) pushUndo(confirm.op ?? 'op', revs[0])
+      else if (revs.length > 1) pushUndo(confirm.op ?? 'op', revs)
       setNotice(confirm.op === 'open' ? t('fsOpenedSystem') : confirm.op === 'reveal' ? t('fsRevealed') : t('fsDone')); setConfirm(null); setSel(new Set()); setMoveTarget(null); setNewFolder(false); setRenaming(null); await load(cwd)
     }
     catch (e) { setErr(friendly(e)); setConfirm(null) }
@@ -515,6 +560,7 @@ export function FilesPanel({ t }: { t: T }) {
         <div className="p-info-row"><span>{t('fsInfo')}</span><b>{preview.isDir ? t('fsFolder') : (preview.ext || t('fsFile'))}</b></div>
         {preview.isDir ? <div className="p-info-row"><span>{t('fsItems')}</span><b>{t('fsItemsN').replace('{n}', String(preview.items))}{preview.truncated ? '+' : ''}</b></div> : null}
         <div className="p-info-row"><span>{t('fsTotalSize')}</span><b>{fmtSize(preview.totalBytes ?? preview.size ?? 0)}</b></div>
+
         <div className="p-info-row"><span>{t('fsModified')}</span><b>{relTime(preview.mtimeSecs)}</b></div>
         {preview.readonly ? <div className="p-info-row"><span>{t('fsReadonly')}</span><b>✓</b></div> : null}
       </div>
@@ -563,6 +609,9 @@ export function FilesPanel({ t }: { t: T }) {
         </span>
         <button className={'p-btn' + (showHidden ? ' primary' : '')} onClick={() => { setShowHidden(!showHidden); saveLS('hidden', !showHidden) }}>{t('fsHidden')}</button>
         <button className={'p-btn' + (showFilters ? ' primary' : '')} onClick={() => setShowFilters(!showFilters)}>{t('fsFilters')}</button>
+        <button className="p-btn mini" onClick={() => void proposeFs({ op: 'terminal', path: cwd })}>{t('fsTerminal')}</button>
+        <button className="p-btn mini" onClick={() => setPrefsOpen(!prefsOpen)}>{t('fsPrefs')}</button>
+        {sel.size >= 2 ? <button className="p-btn mini primary" onClick={() => setBatchOpen(true)}>{t('fsBatchRename')} ({sel.size})</button> : null}
         {clip ? <button className="p-btn mini primary" onClick={() => void pasteClip()}>{t('fsPaste')} ({clip.paths.length})</button> : null}
         {undoStack.length ? <button className="p-btn mini" onClick={() => void doUndo()}>{t('fsUndo')}</button> : null}
         <select className="p-select" style={{ height: 24, fontSize: 11 }} value={sortKey} onChange={e => setSortKey(e.target.value as any)}>
@@ -590,6 +639,7 @@ export function FilesPanel({ t }: { t: T }) {
           <input className="p-addr" style={{ flex: '0 0 90px', height: 22, fontSize: 11 }} placeholder={t('fsMinSize')} value={fltMin} onChange={e => setFltMin(e.target.value)} />
           <input className="p-addr" style={{ flex: '0 0 90px', height: 22, fontSize: 11 }} placeholder={t('fsWithinDays')} value={fltDays} onChange={e => setFltDays(e.target.value)} />
           <label className="p-note" style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}><input type="checkbox" className="p-check" checked={fltRegex} onChange={e => setFltRegex(e.target.checked)} />regex</label>
+          <label className="p-note" style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}><input type="checkbox" className="p-check" checked={contentMode} onChange={e => setContentMode(e.target.checked)} />{t('fsContent')}</label>
           <button className="p-btn mini primary" onClick={() => void doSearch()}>{t('apply')}</button>
         </div>
       ) : null}
@@ -629,6 +679,57 @@ export function FilesPanel({ t }: { t: T }) {
           <input className="p-addr" style={{ flex: 1 }} autoFocus value={moveVal} onChange={e => setMoveVal(e.target.value)} />
           <button className="p-btn mini primary" disabled={busy || !moveVal || selEntries.length === 0} onClick={() => { void proposeFsMany(selEntries.map(e => ({ op: moveTarget, from: e.path, to: joinPath(moveVal, e.name) })), (moveTarget === 'copy' ? t('fsCopyTo') : t('fsMoveTo')) + ' × ' + selEntries.length + ': ' + selEntries.map(e => e.name).join(', ')) }}>{t('confirm')}</button>
           <button className="p-btn mini" onClick={() => setMoveTarget(null)}>{t('cancel')}</button></div>
+      ) : null}
+      {prefsOpen ? (
+        <div className="p-batch">
+          <span className="p-note">{t('fsUnits')}</span>
+          <span className="p-seg"><button className={units === 'KiB' ? 'on' : ''} onClick={() => { setUnits('KiB'); saveLS('units', 'KiB') }}>KiB</button><button className={units === 'KB' ? 'on' : ''} onClick={() => { setUnits('KB'); saveLS('units', 'KB') }}>KB</button></span>
+          <label className="p-note" style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}><input type="checkbox" className="p-check" checked={dateAbs} onChange={e => { setDateAbs(e.target.checked); saveLS('dateAbs', e.target.checked) }} />{t('fsAbsDate')}</label>
+          <button className="p-btn mini" onClick={() => { setColW({}); saveLS('colW', {}) }}>{t('fsResetCols')}</button>
+        </div>
+      ) : null}
+      {grepHits.length ? (
+        <div className="p-card" style={{ margin: '0 12px 8px' }}>
+          <div className="p-lab">{t('fsContent')} · {grepHits.length}</div>
+          {grepHits.slice(0, 40).map((h: any, i: number) => (
+            <div key={i} className="p-shelfrow"><button className="p-place" style={{ flex: 1, textAlign: 'left' }} onClick={() => { const parent = h.path.split(/[\\/]/).slice(0, -1).join('/') || '/'; void load(parent) }}>{h.path.split(/[\\/]/).pop()}:{h.line}</button><span className="p-mono" style={{ fontSize: 10, flex: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{h.text}</span></div>
+          ))}
+        </div>
+      ) : null}
+      {batchOpen ? (
+        <div className="p-modal-mask" onClick={() => setBatchOpen(false)}>
+          <div className="p-modal" onClick={ev => ev.stopPropagation()}>
+            <div className="p-lab">{t('fsBatchRename')} · {sel.size}</div>
+            <span className="p-seg">
+              {(['prefix', 'suffix', 'replace', 'seq'] as const).map(m => <button key={m} className={batchMode === m ? 'on' : ''} onClick={() => setBatchMode(m)}>{t('batch_' + m)}</button>)}
+            </span>
+            <input className="p-addr" placeholder={batchMode === 'replace' ? t('batchFind') : t('batchText')} value={batchA} onChange={e => setBatchA(e.target.value)} />
+            {batchMode === 'replace' ? <input className="p-addr" placeholder={t('batchReplace')} value={batchB} onChange={e => setBatchB(e.target.value)} /> : null}
+            <div className="p-scroll" style={{ maxHeight: 180 }}>
+              {[...sel].slice(0, 30).map((p, i) => {
+                const old = p.split(/[\\/]/).pop() ?? ''
+                const ext = old.includes('.') ? '.' + old.split('.').pop() : ''
+                const base = ext ? old.slice(0, -ext.length) : old
+                const nu = batchMode === 'prefix' ? batchA + old : batchMode === 'suffix' ? base + batchA + ext : batchMode === 'replace' ? old.split(batchA).join(batchB) : String(i + 1).padStart(3, '0') + ext
+                return <div key={p} className="p-mono" style={{ fontSize: 10 }}>{old} → {nu}</div>
+              })}
+            </div>
+            <div className="p-modal-actions">
+              <button className="p-btn" onClick={() => setBatchOpen(false)}>{t('close')}</button>
+              <button className="p-btn primary" onClick={() => {
+                const bodies = [...sel].map((p, i) => {
+                  const old = p.split(/[\\/]/).pop() ?? ''
+                  const ext = old.includes('.') ? '.' + old.split('.').pop() : ''
+                  const base = ext ? old.slice(0, -ext.length) : old
+                  const nu = batchMode === 'prefix' ? batchA + old : batchMode === 'suffix' ? base + batchA + ext : batchMode === 'replace' ? old.split(batchA).join(batchB) : String(i + 1).padStart(3, '0') + ext
+                  return { op: 'rename', from: p, to: joinPath(p.split(/[\\/]/).slice(0, -1).join('/') || '/', nu) }
+                })
+                setBatchOpen(false)
+                void proposeFsMany(bodies, t('fsBatchRename') + ' × ' + bodies.length)
+              }}>{t('apply')}</button>
+            </div>
+          </div>
+        </div>
       ) : null}
       {home ? (
         <div className="p-scroll" style={{ padding: '14px 20px', display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -707,7 +808,7 @@ export function FilesPanel({ t }: { t: T }) {
             </div>
           ) : (
             <table className="p-table p-filetable">
-              <thead><tr><th style={{ width: 28 }}><input type="checkbox" className="p-check" checked={sel.size > 0 && sel.size === entries.length} onChange={e => setSel(e.target.checked ? new Set(entries.map(x => x.path)) : new Set())} /></th><th>{t('fsName')}</th><th className="n">{t('size')}</th><th className="n">{t('fsModified')}</th><th className="n">{t('actions')}</th></tr></thead>
+              <thead><tr><th style={{ width: 28 }}><input type="checkbox" className="p-check" checked={sel.size > 0 && sel.size === entries.length} onChange={e => setSel(e.target.checked ? new Set(entries.map(x => x.path)) : new Set())} /></th><th style={colStyle('name')}>{t('fsName')}{dragHandle('name')}</th><th className="n" style={colStyle('size')}>{t('size')}{dragHandle('size')}</th><th className="n" style={colStyle('mtime')}>{t('fsModified')}{dragHandle('mtime')}</th><th className="n">{t('actions')}</th></tr></thead>
               <tbody>
                 {list.map((e, i) => (
                   e.grp ? <tr key={e.path}><td colSpan={5} className="p-lab" style={{ padding: '6px 8px', background: 'color-mix(in srgb, var(--dsw-alias-label-primary, #0f1115) 3%, transparent)' }}>{e.grp}</td></tr> :
@@ -748,6 +849,12 @@ export function FilesPanel({ t }: { t: T }) {
                   <span className="p-seg"><button className={rendered ? 'on' : ''} onClick={() => setRendered(true)}>{t('pvRendered')}</button><button className={rendered ? '' : 'on'} onClick={() => setRendered(false)}>{t('pvSource')}</button></span>
                 ) : null}
                 <button className="p-btn mini" onClick={() => setPreview(null)}>{t('fsClosePreview')}</button>
+              </div>
+              <div className="p-info-row" style={{ padding: '4px 10px' }}><span>{t('fsHash')}</span>
+                <span style={{ display: 'inline-flex', gap: 4 }}>
+                  {['md5', 'sha1', 'sha256'].map(a => <button key={a} className="p-btn mini" onClick={() => void get('/fs/hash', { path: preview.path ?? joinPath(cwd, previewName), algo: a }).then(setHashRes).catch(() => setHashRes(null))}>{a}</button>)}
+                </span>
+                {hashRes?.hash ? <span className="p-mono" style={{ fontSize: 9, wordBreak: 'break-all', flex: 1 }}>{hashRes.algo}: {hashRes.hash}</span> : null}
               </div>
               <div className="p-preview-body">{previewBody()}</div>
             </div>

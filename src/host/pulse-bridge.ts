@@ -31,6 +31,8 @@ export class PulseBridge {
   private pending = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }>()
   private buf = ''
   private generation = 0
+  private restarts = 0
+  private stopped = false
   ready: Promise<void>
   private readyResolve!: () => void
   private readyReject!: (e: Error) => void
@@ -64,7 +66,7 @@ export class PulseBridge {
         if (!line) continue
         let msg: any
         try { msg = JSON.parse(line) } catch { continue }
-        if (msg.event === 'ready') { this.settleReady(); continue }
+        if (msg.event === 'ready') { this.restarts = 0; this.settleReady(); continue }
         const p = this.pending.get(msg.id)
         if (!p) continue
         this.pending.delete(msg.id)
@@ -79,6 +81,10 @@ export class PulseBridge {
       this.pending.clear()
       this.child = null
       this.opts.onExit?.(code)
+      if (!this.stopped && this.restarts < 5) {
+        const delay = 1000 * Math.pow(2, this.restarts)
+        setTimeout(() => { if (!this.stopped) { this.restarts++; this.start() } }, delay)
+      }
     })
     child.on('error', (e) => {
       if (gen !== this.generation) return
@@ -91,6 +97,7 @@ export class PulseBridge {
   }
 
   stop(): void {
+    this.stopped = true
     this.generation++
     const c = this.child
     this.child = null

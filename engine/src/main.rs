@@ -35,7 +35,11 @@ struct Shared {
     components: Components,
     ring: VecDeque<Sample>,
     slow: VecDeque<Sample>,
+    events: VecDeque<Value>,
     tick: u64,
+    last_request: Instant,
+    last_slow_ts: u64,
+    last_evt_ts: u64,
     started: Instant,
 }
 
@@ -43,14 +47,15 @@ fn now_ts() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
 
-fn refresh_all(s: &mut Shared) {
+fn refresh_all(s: &mut Shared, full: bool) {
     s.sys.refresh_cpu_usage();
     s.sys.refresh_memory();
-    let slow = s.ring.len() % 10 == 0;
-    let kind = ProcessRefreshKind::nothing().with_cpu().with_memory().with_disk_usage();
-    let _ = slow;
-    let kind = if slow { kind.with_exe(UpdateKind::Always).with_cmd(UpdateKind::Always) } else { kind };
-    s.sys.refresh_processes_specifics(ProcessesToUpdate::All, true, kind);
+    let slow = s.tick % 10 == 0;
+    if full {
+        let kind = ProcessRefreshKind::nothing().with_cpu().with_memory().with_disk_usage();
+        let kind = if slow { kind.with_exe(UpdateKind::Always).with_cmd(UpdateKind::Always) } else { kind };
+        s.sys.refresh_processes_specifics(ProcessesToUpdate::All, true, kind);
+    }
     s.disks.refresh(true);
     s.networks.refresh(true);
     if slow { s.components.refresh(true); }
@@ -69,8 +74,15 @@ fn refresh_all(s: &mut Shared) {
     s.ring.push_back(sample);
     while s.ring.len() > RING_CAP { s.ring.pop_front(); }
     s.tick += 1;
-    if s.tick % 10 == 0 {
-        let last: Vec<Sample> = s.ring.iter().rev().take(10).cloned().collect();
+    let now = now_ts();
+    if now.saturating_sub(s.last_evt_ts) > 60 && (sample.cpu > 90.0 || sample.mem > 92.0) {
+        s.last_evt_ts = now;
+        s.events.push_back(json!({"ts": now, "kind": "threshold", "msg": format!("cpu {:.0}% mem {:.0}%", sample.cpu, sample.mem)}));
+        while s.events.len() > 2000 { s.events.pop_front(); }
+    }
+    if now.saturating_sub(s.last_slow_ts) >= 30 {
+        s.last_slow_ts = now;
+        let last: Vec<Sample> = s.ring.iter().rev().take(30).cloned().collect();
         if !last.is_empty() {
             let n = last.len() as f64;
             let avg = Sample {
@@ -87,7 +99,7 @@ fn refresh_all(s: &mut Shared) {
                 procs: last.iter().map(|x| x.procs as u64).sum::<u64>() as u32 / n as u32,
             };
             s.slow.push_back(avg);
-            while s.slow.len() > 60480 { s.slow.pop_front(); }
+            while s.slow.len() > 86400 { s.slow.pop_front(); }
         }
     }
 }
@@ -241,18 +253,20 @@ fn history(s: &Shared, p: &Value) -> Value {
 }
 
 fn events(s: &Shared, p: &Value) -> Value {
-    let hours = p.get("hours").and_then(|v| v.as_u64()).unwrap_or(24).min(24);
+    let hours = p.get("hours").and_then(|v| v.as_u64()).unwrap_or(24).min(720);
     let cutoff = now_ts() - hours * 3600;
+    let source: &VecDeque<Sample> = if hours > 24 { &s.slow } else { &s.ring };
     let mut out = Vec::new();
     let mut run: Option<(u64, f32)> = None;
-    for x in s.ring.iter().filter(|x| x.ts >= cutoff) {
+    for x in source.iter().filter(|x| x.ts >= cutoff) {
         if x.cpu > 85.0 {
             run = Some(match run { Some((st, pk)) => (st, pk.max(x.cpu)), None => (x.ts, x.cpu) });
         } else if let Some((st, pk)) = run.take() {
             if x.ts - st >= 3 { out.push(json!({"from": st, "to": x.ts, "kind": "cpu", "peak": pk})); }
         }
     }
-    json!({"events": out})
+    let timeline: Vec<Value> = s.events.iter().filter(|e| e.get("ts").and_then(|v| v.as_u64()).unwrap_or(0) >= cutoff).cloned().collect();
+    json!({"events": out, "timeline": timeline})
 }
 
 fn services() -> Value {
@@ -432,18 +446,28 @@ fn main() {
         components: Components::new_with_refreshed_list(),
         ring: VecDeque::new(),
         slow: VecDeque::new(),
+        events: VecDeque::new(),
         tick: 0,
+        last_request: Instant::now(),
+        last_slow_ts: 0,
+        last_evt_ts: 0,
         started: Instant::now(),
     }));
     {
         let sh = shared.clone();
         std::thread::spawn(move || loop {
-            { let mut g = sh.lock().unwrap(); refresh_all(&mut g); }
-            std::thread::sleep(Duration::from_secs(1));
+            let (interval, full) = {
+                let g = sh.lock().unwrap();
+                let active = g.last_request.elapsed() < Duration::from_secs(60);
+                if active { (1u64, true) } else { (5u64, g.tick % 4 == 0) }
+            };
+            { let mut g = sh.lock().unwrap(); refresh_all(&mut g, full); }
+            std::thread::sleep(Duration::from_secs(interval));
         });
     }
     // First sample synchronously so the very first overview already has data.
-    { let mut g = shared.lock().unwrap(); refresh_all(&mut g); }
+    { let mut g = shared.lock().unwrap(); refresh_all(&mut g, true); }
+    std::panic::set_hook(Box::new(|info| { eprintln!("pulse-engine panic: {info}"); std::process::exit(1); }));
     println!("{}", json!({"event": "ready", "name": "pulse-engine", "version": env!("CARGO_PKG_VERSION"), "platform": std::env::consts::OS, "arch": std::env::consts::ARCH}));
     let stdin = std::io::stdin();
     let mut stdout = std::io::stdout();
@@ -456,19 +480,39 @@ fn main() {
         let params = req.get("params").cloned().unwrap_or(json!({}));
         let result = {
             let mut g = shared.lock().unwrap();
+            g.last_request = Instant::now();
             match method {
                 "hello" => Ok(json!({"name": "pulse-engine", "version": env!("CARGO_PKG_VERSION"), "platform": std::env::consts::OS, "arch": std::env::consts::ARCH, "uptimeSeconds": g.started.elapsed().as_secs()})),
                 "overview" => Ok(overview(&g)),
-                "processes" => Ok(processes(&g, &params)),
+                "processes" => {
+                    let kind = ProcessRefreshKind::nothing().with_cpu().with_memory().with_disk_usage().with_exe(UpdateKind::Always).with_cmd(UpdateKind::Always);
+                    g.sys.refresh_processes_specifics(ProcessesToUpdate::All, true, kind);
+                    Ok(processes(&g, &params))
+                },
                 "process" => process_detail(&g, &params),
                 "history" => Ok(history(&g, &params)),
                 "events" => Ok(events(&g, &params)),
                 "services" => Ok(services()),
                 "startup" => Ok(startup()),
-                "op" => do_op(&mut g, &params),
+                "op" => {
+                    let r = do_op(&mut g, &params);
+                    if r.is_ok() {
+                        let now = now_ts();
+                        g.events.push_back(json!({"ts": now, "kind": "op", "msg": format!("{} pid={}", params.get("op").and_then(|v| v.as_str()).unwrap_or(""), params.get("pid").and_then(|v| v.as_u64()).unwrap_or(0))}));
+                        while g.events.len() > 2000 { g.events.pop_front(); }
+                    }
+                    r
+                },
                 "fs_list" => fs::list(&params),
                 "fs_info" => fs::info(&params),
                 "fs_search" => fs::search(&params),
+                "fs_grep" => Ok(sys::grep_content(
+                    params.get("root").and_then(|v| v.as_str()).unwrap_or(""),
+                    params.get("query").and_then(|v| v.as_str()).unwrap_or(""),
+                    params.get("limit").and_then(|v| v.as_u64()).unwrap_or(100).min(300) as usize)),
+                "fs_hash" => Ok(sys::file_hash(
+                    params.get("path").and_then(|v| v.as_str()).unwrap_or(""),
+                    params.get("algo").and_then(|v| v.as_str()).unwrap_or("sha256"))),
                 "fs_search2" => Ok(sys::search_filtered(
                     params.get("root").and_then(|v| v.as_str()).unwrap_or(""),
                     params.get("query").and_then(|v| v.as_str()).unwrap_or(""),
