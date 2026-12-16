@@ -292,7 +292,7 @@ export function ArgusPanel({ t }: { t: T }) {
                 {(() => { const t = (ov?.temperatures ?? []).map((x: any) => x.celsius).filter((c: number) => Number.isFinite(c) && c > 0 && c < 110); return t.length ? <span className="p-chip"><b>{fmt(Math.max(...t), 0)}</b> °C</span> : null })()}
                 <span className="p-chip"><b>{ov?.cpu?.cores ?? '—'}</b> {t('cores')}</span>
                 {(ov?.cpu?.physicalCores ?? 0) > 0 ? <span className="p-chip"><b>{ov?.cpu?.physicalCores}</b> {t('physical')}</span> : null}
-                {(ov?.cpu?.perCoreFreq ?? []).length > 1 ? <span className="p-chip">{t('perCoreFreq')} {(ov?.cpu?.perCoreFreq ?? []).map((f: number) => fmt(f / 1000, 1)).join('/')}</span> : null}
+                {(ov?.cpu?.perCoreFreq ?? []).some((f: number) => f > 0) ? <span className="p-chip">{t('perCoreFreq')} {(ov?.cpu?.perCoreFreq ?? []).filter((f: number) => f > 0).map((f: number) => fmt(f / 1000, 1)).join('/')}</span> : null}
               </div>
             </div>
             <div className="p-card c-mem">
