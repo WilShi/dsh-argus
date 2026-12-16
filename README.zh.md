@@ -41,3 +41,11 @@ DSH 0.3 会把 client bundle 注册的 `meta` 字段当作 `ClientModuleMetaFact
 ## 架构
 
 engine/（Rust：sysinfo + per-OS API）→ stdio JSON-RPC → src/host（cordis：tools+loopback API+nonce 闸门）→ src/client（DSH module-loader bundle）。MIT，clean-room 无上游源码。
+
+### 0.10.0
+- 内容全文搜索、批量重命名（整批撤销）、校验和 md5/sha1/sha256
+- 列宽拖拽、KiB/KB 与绝对日期偏好、在此打开终端（闸门）
+- 设备级曲线（磁盘/网络/电池）、事件时间线、30 天历史
+- 多标签、双栏+同步+文件夹比较、拖拽移动/复制+弹簧文件夹、压缩包当文件夹、暂存架
+- 进程分组、效率模式/暂停/恢复、IO/内存优先级（Windows）、服务/启动项控制
+- 低占用：自适应采样（活跃 1s/空闲 5s）、进程按需刷新、空闲约 8MB 内存/<1% CPU；引擎崩溃自动重启

@@ -66,3 +66,11 @@ Windows, libproc/SMC on macOS, /proc on Linux) → stdio JSON-RPC →
 `src/client` DSH module-loader bundle (React, DSH design tokens).
 
 MIT. Clean-room: no upstream source copied.
+
+### 0.10.0
+- Content search (grep), batch rename with whole-batch undo, checksums (md5/sha1/sha256)
+- Column width drag, KiB/KB + absolute-date prefs, open-terminal-here (gated)
+- Device-level curves (disk/net/battery), events timeline, 30-day history
+- Tabs, dual pane + sync + folder compare, drag-drop with spring-loaded folders, archives as folders, shelf
+- Process groups, efficiency/suspend/resume, IO/memory priority (Windows), service/startup control
+- Low footprint: adaptive sampling (1s active / 5s idle), on-demand process refresh, idle ~8MB RSS / <1% CPU; engine crash auto-respawn
