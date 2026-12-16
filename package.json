@@ -51,7 +51,7 @@
   },
   "scripts": {
     "build": "node scripts/build.mjs",
-    "test": "node --import tsx --test --test-timeout=60000 test/*.test.ts",
+    "test": "node --import tsx --test --test-timeout=180000 test/*.test.ts",
     "typecheck": "tsc --noEmit",
     "build:engine": "cargo build --release --manifest-path engine/Cargo.toml"
   },

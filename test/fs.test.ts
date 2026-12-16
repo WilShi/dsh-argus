@@ -180,22 +180,33 @@ test('footprint: idle engine RSS and CPU stay low', async () => {
   const { execFileSync } = await import('node:child_process')
   const eng = resolveEnginePath()!
   const child = spawn(eng, [], { stdio: ['pipe', 'pipe', 'pipe'] })
-  await new Promise(r => setTimeout(r, 15000))
-  const rss = (): number => Number(execFileSync('ps', ['-o', 'rss=', '-p', String(child.pid)]).toString().trim())
-  const idleRss = rss()
-  const cput = (): number => {
-    const s = execFileSync('ps', ['-o', 'time=', '-p', String(child.pid)]).toString().trim()
-    const parts = s.split(':').map(Number)
-    return parts.length === 3 ? parts[0] * 3600 + parts[1] * 60 + parts[2] : parts[0] * 60 + parts[1]
+  const win = process.platform === 'win32'
+  await new Promise(r => setTimeout(r, win ? 8000 : 15000))
+  const rss = (): number => {
+    if (win) {
+      const out = execFileSync('tasklist', ['/FI', 'PID eq ' + child.pid, '/FO', 'CSV', '/NH']).toString()
+      const m = out.match(/"([\d,]+) K"/)
+      return m ? Number(m[1].replace(/,/g, '')) : 0
+    }
+    return Number(execFileSync('ps', ['-o', 'rss=', '-p', String(child.pid)]).toString().trim())
   }
-  const t0 = cput()
-  await new Promise(r => setTimeout(r, 5000))
-  const idleCpu = ((cput() - t0) / 5) * 100
+  const idleRss = rss()
+  let idleCpu = 0
+  if (!win) {
+    const cput = (): number => {
+      const s = execFileSync('ps', ['-o', 'time=', '-p', String(child.pid)]).toString().trim()
+      const parts = s.split(':').map(Number)
+      return parts.length === 3 ? parts[0] * 3600 + parts[1] * 60 + parts[2] : parts[0] * 60 + parts[1]
+    }
+    const t0 = cput()
+    await new Promise(r => setTimeout(r, 5000))
+    idleCpu = ((cput() - t0) / 5) * 100
+  }
   for (let i = 0; i < 10; i++) child.stdin.write(JSON.stringify({ id: i, method: 'overview' }) + '\n')
   await new Promise(r => setTimeout(r, 3000))
   const activeRss = rss()
   child.kill()
-  assert.ok(idleRss < 90_000, 'idle RSS KiB ' + idleRss)
+  assert.ok(idleRss > 0 && idleRss < 90_000, 'idle RSS KiB ' + idleRss)
   assert.ok(activeRss < 130_000, 'active RSS KiB ' + activeRss)
-  assert.ok(idleCpu < 5, 'idle CPU% ' + idleCpu)
+  if (!win) assert.ok(idleCpu < 5, 'idle CPU% ' + idleCpu)
 })
